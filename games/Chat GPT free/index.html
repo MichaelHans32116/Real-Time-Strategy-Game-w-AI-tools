@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>RTS Advanced Engine</title>
+  <style>
+    body { margin: 0; background: #222; }
+    canvas { display: block; margin: auto; background: #2e8b57; }
+  </style>
+</head>
+<body>
+
+<canvas id="game" width="1000" height="650"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const TILE_W = 64;
+const TILE_H = 32;
+
+// ===== ISO =====
+function cartToIso(x, y) {
+  return {
+    x: (x - y) * (TILE_W / 2) + 500,
+    y: (x + y) * (TILE_H / 2) + 100
+  };
+}
+
+// ===== GAME STATE =====
+let units = [];
+let enemies = [];
+
+let resources = { wood: 0 };
+
+// ===== BUILDINGS =====
+let townCenter = { x: 4, y: 4 };
+
+let barracks = {
+  x: 6,
+  y: 4,
+  cooldown: 0
+};
+
+// ===== TREE =====
+let tree = { x: 8, y: 6 };
+
+// ===== FLOW FIELD (simple version) =====
+function getDirection(unit, tx, ty) {
+  let dx = tx - unit.x;
+  let dy = ty - unit.y;
+
+  let len = Math.hypot(dx, dy);
+  if (len === 0) return {x:0,y:0};
+
+  return { x: dx/len, y: dy/len };
+}
+
+// ===== CREATE UNITS =====
+function createVillager(x,y){
+  units.push({
+    type: "villager",
+    x, y,
+    state: "idle",
+    targetX:x,
+    targetY:y
+  });
+}
+
+function createSoldier(x,y){
+  units.push({
+    type: "soldier",
+    x,y,
+    state:"idle",
+    hp:100,
+    attack:0.5,
+    targetEnemy:null,
+    targetX:x,
+    targetY:y
+  });
+}
+
+// initial units
+createVillager(5,5);
+
+// enemy spawn
+function spawnEnemy(){
+  enemies.push({
+    x: 10,
+    y: 8,
+    hp: 100,
+    state: "attack"
+  });
+}
+
+spawnEnemy();
+
+// ===== INPUT =====
+canvas.addEventListener("click", (e) => {
+  let rect = canvas.getBoundingClientRect();
+  let mx = e.clientX - rect.left;
+  let my = e.clientY - rect.top;
+
+  let cx = ((mx - 500) / (TILE_W/2) + (my - 100) / (TILE_H/2)) / 2;
+  let cy = ((my - 100) / (TILE_H/2) - (mx - 500) / (TILE_W/2)) / 2;
+
+  cx = Math.floor(cx);
+  cy = Math.floor(cy);
+
+  units.forEach(u => {
+    u.targetX = cx;
+    u.targetY = cy;
+    u.state = "move";
+
+    if (u.type === "villager" && cx===tree.x && cy===tree.y){
+      u.state = "gather";
+    }
+
+    enemies.forEach(en=>{
+      if(cx===en.x && cy===en.y && u.type==="soldier"){
+        u.state="attack";
+        u.targetEnemy = en;
+      }
+    });
+  });
+});
+
+// ===== UPDATE =====
+function update(){
+
+  // ===== Barracks spawn =====
+  barracks.cooldown--;
+  if (barracks.cooldown <= 0 && resources.wood >= 10){
+    createSoldier(barracks.x, barracks.y);
+    resources.wood -= 10;
+    barracks.cooldown = 200;
+  }
+
+  // ===== Units =====
+  units.forEach(u => {
+
+    if (u.state === "move" || u.state==="gather"){
+      let dir = getDirection(u, u.targetX, u.targetY);
+      u.x += dir.x * 0.05;
+      u.y += dir.y * 0.05;
+    }
+
+    // gather
+    if (u.type==="villager" && u.state==="gather"){
+      if (Math.floor(u.x)===tree.x && Math.floor(u.y)===tree.y){
+        resources.wood += 0.1;
+      }
+    }
+
+    // attack
+    if (u.type==="soldier" && u.state==="attack" && u.targetEnemy){
+      let en = u.targetEnemy;
+
+      let dir = getDirection(u, en.x, en.y);
+      u.x += dir.x * 0.07;
+      u.y += dir.y * 0.07;
+
+      if (Math.floor(u.x)===en.x && Math.floor(u.y)===en.y){
+        en.hp -= u.attack;
+      }
+    }
+
+  });
+
+  // ===== Enemy AI =====
+  enemies.forEach(en => {
+
+    // target nearest unit
+    let nearest = units[0];
+    let minDist = Infinity;
+
+    units.forEach(u=>{
+      let d = Math.hypot(u.x-en.x, u.y-en.y);
+      if(d < minDist){
+        minDist = d;
+        nearest = u;
+      }
+    });
+
+    let dir = getDirection(en, nearest.x, nearest.y);
+    en.x += dir.x * 0.04;
+    en.y += dir.y * 0.04;
+
+    // attack
+    if (Math.floor(en.x)===Math.floor(nearest.x) &&
+        Math.floor(en.y)===Math.floor(nearest.y)){
+
+      if(nearest.hp){
+        nearest.hp -= 0.2;
+      }
+    }
+  });
+
+  // remove dead enemies
+  enemies = enemies.filter(e => e.hp > 0);
+}
+
+// ===== DRAW =====
+function drawTile(x, y) {
+  let iso = cartToIso(x, y);
+  ctx.beginPath();
+  ctx.moveTo(iso.x, iso.y);
+  ctx.lineTo(iso.x + TILE_W/2, iso.y + TILE_H/2);
+  ctx.lineTo(iso.x, iso.y + TILE_H);
+  ctx.lineTo(iso.x - TILE_W/2, iso.y + TILE_H/2);
+  ctx.closePath();
+  ctx.strokeStyle = "#000";
+  ctx.stroke();
+}
+
+function draw(){
+
+  ctx.clearRect(0,0,1000,650);
+
+  for(let x=0;x<14;x++){
+    for(let y=0;y<14;y++){
+      drawTile(x,y);
+    }
+  }
+
+  // buildings
+  let tc = cartToIso(townCenter.x, townCenter.y);
+  ctx.fillStyle="brown";
+  ctx.fillRect(tc.x-15, tc.y-25,30,30);
+
+  let b = cartToIso(barracks.x, barracks.y);
+  ctx.fillStyle="gray";
+  ctx.fillRect(b.x-15, b.y-25,30,30);
+
+  // tree
+  let t = cartToIso(tree.x, tree.y);
+  ctx.fillStyle="green";
+  ctx.fillRect(t.x-10, t.y-20,20,20);
+
+  // units
+  units.forEach(u=>{
+    let p = cartToIso(u.x, u.y);
+
+    if(u.type==="villager") ctx.fillStyle="yellow";
+    if(u.type==="soldier") ctx.fillStyle="blue";
+
+    ctx.fillRect(p.x-8,p.y-16,16,16);
+  });
+
+  // enemies
+  enemies.forEach(en=>{
+    let p = cartToIso(en.x,en.y);
+    ctx.fillStyle="red";
+    ctx.fillRect(p.x-10,p.y-20,20,20);
+
+    ctx.fillStyle="white";
+    ctx.fillText(Math.floor(en.hp), p.x-10, p.y-25);
+  });
+
+  ctx.fillStyle="white";
+  ctx.fillText("Wood: "+Math.floor(resources.wood),10,20);
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+</script>
+</body>
+</html>

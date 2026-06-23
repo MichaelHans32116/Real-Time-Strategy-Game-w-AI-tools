@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feudal Wars - Isometric RTS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.60.0/phaser.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1008; overflow: hidden; font-family: 'Georgia', serif; }
+  #game-container { position: relative; width: 100vw; height: 100vh; }
+  #ui-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 10;
+  }
+  #top-bar {
+    position: absolute; top: 0; left: 0; right: 0; height: 48px;
+    background: linear-gradient(180deg, rgba(20,12,2,0.97) 0%, rgba(20,12,2,0.85) 100%);
+    border-bottom: 2px solid #8B6914;
+    display: flex; align-items: center; padding: 0 12px; gap: 16px;
+    pointer-events: all;
+  }
+  #title-logo {
+    font-size: 18px; font-weight: bold; color: #F0C040;
+    text-shadow: 0 0 8px #C8940A; letter-spacing: 2px; white-space: nowrap;
+  }
+  .res-box {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.07); border: 1px solid #6B4F0A;
+    border-radius: 4px; padding: 3px 8px; min-width: 70px;
+  }
+  .res-icon { font-size: 14px; }
+  .res-val { color: #F5E090; font-size: 13px; font-weight: bold; min-width: 36px; }
+  .res-label { color: #A08050; font-size: 10px; }
+  #age-display {
+    margin-left: auto; color: #C8A050; font-size: 12px;
+    border: 1px solid #6B4F0A; border-radius: 4px; padding: 3px 10px;
+    background: rgba(139,105,20,0.15);
+  }
+  #civ-display {
+    color: #80C0F0; font-size: 12px;
+    border: 1px solid #2060A0; border-radius: 4px; padding: 3px 10px;
+    background: rgba(32,80,160,0.15);
+  }
+  #bottom-bar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 120px;
+    background: linear-gradient(0deg, rgba(10,6,1,0.97) 0%, rgba(10,6,1,0.85) 100%);
+    border-top: 2px solid #8B6914;
+    display: flex; align-items: stretch; padding: 8px 12px; gap: 10px;
+    pointer-events: all;
+  }
+  #selection-panel {
+    flex: 0 0 220px; background: rgba(255,255,255,0.04);
+    border: 1px solid #4A3808; border-radius: 6px; padding: 8px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  #selection-title { color: #F0C040; font-size: 13px; font-weight: bold; }
+  #selection-info { color: #C0A060; font-size: 11px; line-height: 1.4; flex: 1; }
+  #action-buttons {
+    flex: 1; display: flex; flex-wrap: wrap; gap: 6px;
+    align-content: flex-start; padding: 4px;
+  }
+  .action-btn {
+    width: 52px; height: 52px; background: rgba(80,50,10,0.6);
+    border: 1px solid #6B4F0A; border-radius: 5px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; color: #D0A050; font-size: 9px;
+    text-align: center; line-height: 1.2; transition: all 0.15s;
+    pointer-events: all;
+  }
+  .action-btn:hover { background: rgba(139,105,20,0.5); border-color: #C8940A; color: #F5E090; }
+  .action-btn .btn-icon { font-size: 20px; margin-bottom: 2px; }
+  .action-btn.disabled { opacity: 0.35; cursor: not-allowed; }
+  #minimap-panel {
+    flex: 0 0 110px; background: rgba(0,20,0,0.7);
+    border: 1px solid #2A4A1A; border-radius: 6px; position: relative; overflow: hidden;
+  }
+  #minimap-canvas { width: 100%; height: 100%; }
+  #log-panel {
+    flex: 0 0 180px; background: rgba(0,0,0,0.4);
+    border: 1px solid #3A2808; border-radius: 6px; padding: 6px;
+    overflow-y: auto; display: flex; flex-direction: column-reverse;
+  }
+  .log-entry { color: #90A070; font-size: 10px; line-height: 1.4; }
+  .log-entry.warn { color: #D0A040; }
+  .log-entry.info { color: #60C0E0; }
+  .log-entry.combat { color: #E06050; }
+  #tooltip {
+    position: absolute; background: rgba(10,6,1,0.9);
+    border: 1px solid #8B6914; border-radius: 4px; padding: 6px 10px;
+    color: #D0C090; font-size: 11px; pointer-events: none;
+    display: none; max-width: 200px; z-index: 20; line-height: 1.5;
+  }
+  #age-up-btn {
+    position: absolute; right: 200px; bottom: 128px;
+    background: linear-gradient(135deg, #8B4513, #C8940A);
+    border: 2px solid #F0C040; border-radius: 6px; padding: 6px 14px;
+    color: #FFF8D0; font-size: 12px; cursor: pointer; pointer-events: all;
+    font-family: Georgia, serif; letter-spacing: 1px;
+    box-shadow: 0 2px 8px rgba(200,148,10,0.4);
+    display: none;
+  }
+  #age-up-btn:hover { background: linear-gradient(135deg, #A05520, #E0A020); }
+  #protection-badge {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    top: 56px; background: rgba(20,80,20,0.85); border: 1px solid #40C040;
+    border-radius: 4px; padding: 3px 12px; color: #80FF80; font-size: 11px;
+    display: none;
+  }
+  #notification {
+    position: absolute; left: 50%; transform: translateX(-50%) translateY(-40px);
+    top: 56px; background: rgba(200,148,10,0.9); border: 1px solid #F0C040;
+    border-radius: 4px; padding: 6px 16px; color: #FFF8D0; font-size: 13px;
+    opacity: 0; transition: all 0.4s; pointer-events: none; z-index: 30;
+    font-family: Georgia, serif;
+  }
+  #notification.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+  ::-webkit-scrollbar-thumb { background: #6B4F0A; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="game-container"></div>
+
+<div id="ui-overlay">
+  <div id="top-bar">
+    <div id="title-logo">⚔ FEUDAL WARS</div>
+    <div class="res-box">
+      <span class="res-icon">🌾</span>
+      <div><div class="res-val" id="food-val">500</div><div class="res-label">FOOD</div></div>
+    </div>
+    <div class="res-box">
+      <span class="res-icon">🪵</span>
+      <div><div class="res-val" id="wood-val">400</div><div class="res-label">WOOD</div></div>
+    </div>
+    <div class="res-box">
+      <span class="res-icon">🪙</span>
+      <div><div class="res-val" id="gold-val">200</div><div class="res-label">GOLD</div></div>
+    </div>
+    <div class="res-box">
+      <span class="res-icon">👥</span>
+      <div><div class="res-val" id="pop-val">5/20</div><div class="res-label">POP</div></div>
+    </div>
+    <div id="civ-display">🏰 Kingdom of France</div>
+    <div id="age-display">⚔ Dark Age</div>
+  </div>
+
+  <div id="protection-badge">🛡 Initial Protection: 29:45</div>
+
+  <div id="bottom-bar">
+    <div id="selection-panel">
+      <div id="selection-title">— SELECT A UNIT —</div>
+      <div id="selection-info">Click on a unit or building to see its details and available actions.</div>
+    </div>
+    <div id="action-buttons"></div>
+    <canvas id="minimap-canvas" width="110" height="104" style="flex:0 0 110px;border:1px solid #2A4A1A;border-radius:6px;"></canvas>
+    <div id="log-panel"></div>
+  </div>
+
+  <button id="age-up-btn">⚔ Advance to Feudal Age</button>
+  <div id="protection-badge">🛡 Initial Protection Active</div>
+  <div id="notification"></div>
+  <div id="tooltip"></div>
+</div>
+
+<script>
+// ============================================================
+//  FEUDAL WARS — Isometric RTS  (Phaser 3)
+//  Full game architecture: isometric engine, FSM, flow-field,
+//  economy, combat, buildings, AI enemies
+// ============================================================
+
+const TILE_W = 64, TILE_H = 32;
+const MAP_W = 40, MAP_H = 40;
+const VILLAGER_SPEED = 60, WARRIOR_SPEED = 80, ENEMY_SPEED = 55;
+
+// ── coordinate transforms ──────────────────────────────────
+function cartToIso(cx, cy) {
+  return {
+    x: (cx - cy) * (TILE_W / 2),
+    y: (cx + cy) * (TILE_H / 2)
+  };
+}
+function isoToCart(sx, sy) {
+  return {
+    x: Math.floor(sy / (TILE_H / 2) + sx / (TILE_W / 2)) / 2,
+    y: Math.floor(sy / (TILE_H / 2) - sx / (TILE_W / 2)) / 2
+  };
+}
+function tileDepth(cx, cy) { return cx + cy; }
+
+// ── game state ─────────────────────────────────────────────
+const STATE = {
+  resources: { food: 500, wood: 400, gold: 200 },
+  age: 0,
+  ageNames: ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'],
+  pop: 0, popCap: 20,
+  selectedEntity: null,
+  entities: [],
+  buildings: [],
+  enemies: [],
+  projectiles: [],
+  protectionTimer: 1800,
+  protectionActive: true,
+  gameTime: 0,
+  score: 0,
+  waves: 0
+};
+
+const AGE_COSTS = [
+  null,
+  { food: 500, wood: 200, gold: 0 },
+  { food: 800, wood: 400, gold: 300 },
+  { food: 1500, wood: 800, gold: 1000 }
+];
+
+// ── FSM ───────────────────────────────────────────────────
+class FSM {
+  constructor(states, initial) {
+    this.states = states;
+    this.current = initial;
+    if (this.states[initial] && this.states[initial].onEnter) this.states[initial].onEnter();
+  }
+  transition(next) {
+    if (this.current === next) return;
+    if (this.states[this.current] && this.states[this.current].onExit) this.states[this.current].onExit();
+    this.current = next;
+    if (this.states[next] && this.states[next].onEnter) this.states[next].onEnter();
+  }
+  update(dt) {
+    if (this.states[this.current] && this.states[this.current].onUpdate) this.states[this.current].onUpdate(dt);
+  }
+}
+
+// ── Entity base ───────────────────────────────────────────
+let entityId = 0;
+class Entity {
+  constructor(cx, cy, type) {
+    this.id = ++entityId;
+    this.cx = cx; this.cy = cy;
+    this.type = type;
+    this.hp = 100; this.maxHp = 100;
+    this.alive = true;
+    this.sprite = null;
+    this.hpBar = null;
+    this.selected = false;
+    this.target = null;
+    this.vx = 0; this.vy = 0;
+  }
+  getIso() { return cartToIso(this.cx, this.cy); }
+  depth() { return tileDepth(this.cx, this.cy) + 0.5; }
+  takeDamage(dmg, scene) {
+    this.hp = Math.max(0, this.hp - dmg);
+    if (this.hp === 0 && this.alive) { this.alive = false; this.die(scene); }
+  }
+  die(scene) {
+    addLog(`${this.type} was slain!`, 'combat');
+    if (this.sprite) this.sprite.destroy();
+    if (this.hpBar) this.hpBar.destroy();
+  }
+}
+
+// ── Villager ──────────────────────────────────────────────
+class Villager extends Entity {
+  constructor(cx, cy) {
+    super(cx, cy, 'Villager');
+    this.maxHp = 40; this.hp = 40;
+    this.speed = VILLAGER_SPEED;
+    this.carry = 0; this.carryMax = 20;
+    this.resourceTarget = null;
+    this.dropoffTarget = null;
+    this.gatherRate = 3; // per second
+    this.gatherType = null;
+
+    this.fsm = new FSM({
+      idle: {
+        onEnter: () => {},
+        onUpdate: (dt) => {
+          if (this.resourceTarget) this.fsm.transition('walking_to_resource');
+        },
+        onExit: () => {}
+      },
+      walking_to_resource: {
+        onEnter: () => {},
+        onUpdate: (dt) => {
+          if (!this.resourceTarget || !this.resourceTarget.alive) {
+            this.resourceTarget = null; this.fsm.transition('idle'); return;
+          }
+          this._moveTo(this.resourceTarget.cx, this.resourceTarget.cy, dt);
+          const dist = Math.hypot(this.cx - this.resourceTarget.cx, this.cy - this.resourceTarget.cy);
+          if (dist < 1.2) { this.cx = this.resourceTarget.cx; this.cy = this.resourceTarget.cy; this.fsm.transition('gathering'); }
+        },
+        onExit: () => {}
+      },
+      gathering: {
+        onEnter: () => { this.gatherTimer = 0; },
+        onUpdate: (dt) => {
+          if (!this.resourceTarget || !this.resourceTarget.alive) {
+            this.resourceTarget = null; this.fsm.transition('idle'); return;
+          }
+          this.gatherTimer += dt;
+          if (this.gatherTimer >= 1) {
+            this.gatherTimer -= 1;
+            const amt = Math.min(this.gatherRate, this.carryMax - this.carry);
+            this.carry += amt;
+            this.resourceTarget.amount -= amt;
+            if (this.resourceTarget.amount <= 0) { this.resourceTarget.alive = false; this.resourceTarget = null; }
+            if (this.carry >= this.carryMax) this.fsm.transition('returning');
+          }
+        },
+        onExit: () => {}
+      },
+      returning: {
+        onEnter: () => {
+          this.dropoffTarget = STATE.buildings.find(b => b.type === 'Town Center' && b.alive);
+        },
+        onUpdate: (dt) => {
+          if (!this.dropoffTarget) { this.fsm.transition('idle'); return; }
+          this._moveTo(this.dropoffTarget.cx, this.dropoffTarget.cy, dt);
+          const dist = Math.hypot(this.cx - this.dropoffTarget.cx, this.cy - this.dropoffTarget.cy);
+          if (dist < 2) this.fsm.transition('depositing');
+        },
+        onExit: () => {}
+      },
+      depositing: {
+        onEnter: () => { this.depositTimer = 0; },
+        onUpdate: (dt) => {
+          this.depositTimer += dt;
+          if (this.depositTimer >= 0.5) {
+            STATE.resources[this.gatherType || 'food'] += this.carry;
+            this.carry = 0;
+            this.fsm.transition(this.resourceTarget ? 'walking_to_resource' : 'idle');
+          }
+        },
+        onExit: () => {}
+      }
+    }, 'idle');
+  }
+
+  _moveTo(tx, ty, dt) {
+    const dx = tx - this.cx, dy = ty - this.cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.05) return;
+    const spd = this.speed / (TILE_W);
+    this.cx += (dx / dist) * spd * dt;
+    this.cy += (dy / dist) * spd * dt;
+  }
+
+  update(dt) { this.fsm.update(dt); }
+}
+
+// ── Warrior ───────────────────────────────────────────────
+class Warrior extends Entity {
+  constructor(cx, cy, side = 'player') {
+    super(cx, cy, side === 'player' ? 'Knight' : 'Enemy');
+    this.maxHp = 80; this.hp = 80;
+    this.speed = WARRIOR_SPEED;
+    this.attack = 15; this.attackRange = 1.5;
+    this.attackCooldown = 0; this.attackRate = 1.2;
+    this.side = side;
+    this.moveTarget = null;
+
+    const self = this;
+    this.fsm = new FSM({
+      idle: {
+        onEnter: () => {},
+        onUpdate: (dt) => {
+          const enemy = self._findEnemy();
+          if (enemy) { self.target = enemy; self.fsm.transition('chasing'); }
+          else if (self.moveTarget) self.fsm.transition('moving');
+        },
+        onExit: () => {}
+      },
+      moving: {
+        onEnter: () => {},
+        onUpdate: (dt) => {
+          if (!self.moveTarget) { self.fsm.transition('idle'); return; }
+          self._moveTo(self.moveTarget.x, self.moveTarget.y, dt);
+          const dist = Math.hypot(self.cx - self.moveTarget.x, self.cy - self.moveTarget.y);
+          if (dist < 0.5) { self.moveTarget = null; self.fsm.transition('idle'); }
+          const enemy = self._findEnemy();
+          if (enemy) { self.target = enemy; self.fsm.transition('chasing'); }
+        },
+        onExit: () => {}
+      },
+      chasing: {
+        onEnter: () => {},
+        onUpdate: (dt) => {
+          if (!self.target || !self.target.alive) { self.target = null; self.fsm.transition('idle'); return; }
+          self._moveTo(self.target.cx, self.target.cy, dt);
+          const dist = Math.hypot(self.cx - self.target.cx, self.cy - self.target.cy);
+          if (dist <= self.attackRange) self.fsm.transition('attacking');
+        },
+        onExit: () => {}
+      },
+      attacking: {
+        onEnter: () => { self.attackCooldown = 0; },
+        onUpdate: (dt, scene) => {
+          if (!self.target || !self.target.alive) { self.target = null; self.fsm.transition('idle'); return; }
+          const dist = Math.hypot(self.cx - self.target.cx, self.cy - self.target.cy);
+          if (dist > self.attackRange + 0.5) { self.fsm.transition('chasing'); return; }
+          self.attackCooldown -= dt;
+          if (self.attackCooldown <= 0) {
+            self.attackCooldown = self.attackRate;
+            self.target.takeDamage(self.attack, scene);
+            if (!self.target.alive) { self.target = null; self.fsm.transition('idle'); }
+          }
+        },
+        onExit: () => {}
+      },
+      fleeing: {
+        onEnter: () => { self.fleeTimer = 3; },
+        onUpdate: (dt) => {
+          self.fleeTimer -= dt;
+          if (self.fleeTimer <= 0 || self.hp > self.maxHp * 0.4) self.fsm.transition('idle');
+          self.cx += (Math.random() - 0.5) * 0.1;
+          self.cy += (Math.random() - 0.5) * 0.1;
+        },
+        onExit: () => {}
+      }
+    }, 'idle');
+  }
+
+  _findEnemy() {
+    const others = this.side === 'player' ? STATE.enemies : [...STATE.entities, ...STATE.buildings.filter(b => b.alive)];
+    let best = null, bestDist = 8;
+    for (const e of others) {
+      if (!e.alive) continue;
+      const d = Math.hypot(this.cx - e.cx, this.cy - e.cy);
+      if (d < bestDist) { bestDist = d; best = e; }
+    }
+    return best;
+  }
+
+  _moveTo(tx, ty, dt) {
+    const dx = tx - this.cx, dy = ty - this.cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.05) return;
+    const spd = this.speed / TILE_W;
+    this.cx += (dx / dist) * spd * dt;
+    this.cy += (dy / dist) * spd * dt;
+  }
+
+  update(dt, scene) { this.fsm.update(dt, scene); }
+}
+
+// ── Building ──────────────────────────────────────────────
+class Building extends Entity {
+  constructor(cx, cy, type) {
+    super(cx, cy, type);
+    const defs = {
+      'Town Center': { hp: 500, color: 0xD4A020, size: 2.0, symbol: '🏰' },
+      'Farm': { hp: 100, color: 0x50A830, size: 1.0, symbol: '🌾', produces: 'food', rate: 1 },
+      'Lumber Camp': { hp: 100, color: 0x806020, size: 1.0, symbol: '🪵', produces: 'wood', rate: 0.8 },
+      'Gold Mine': { hp: 120, color: 0xC8A000, size: 1.0, symbol: '🪙', produces: 'gold', rate: 0.5 },
+      'House': { hp: 80, color: 0x806040, size: 1.0, symbol: '🏠', popBonus: 5 },
+      'Barracks': { hp: 200, color: 0x802020, size: 1.5, symbol: '⚔️' },
+      'Tower': { hp: 300, color: 0x708090, size: 1.2, symbol: '🗼', attack: 10, range: 5, rate: 1.5 }
+    };
+    const d = defs[type] || { hp: 100, color: 0x808080, size: 1.0, symbol: '?' };
+    this.maxHp = d.hp; this.hp = d.hp;
+    this.bColor = d.color; this.bSize = d.size; this.bSymbol = d.symbol;
+    this.produces = d.produces || null;
+    this.produceRate = d.rate || 0;
+    this.popBonus = d.popBonus || 0;
+    this.produceTimer = 0;
+    this.towerAttack = d.attack || 0;
+    this.towerRange = d.range || 0;
+    this.towerRate = d.rate || 0;
+    this.towerCooldown = 0;
+    this.sprite = null;
+    this.textLabel = null;
+  }
+
+  update(dt, scene) {
+    if (!this.alive) return;
+    if (this.produces && this.produceRate > 0) {
+      this.produceTimer += dt;
+      if (this.produceTimer >= 1) {
+        this.produceTimer -= 1;
+        STATE.resources[this.produces] += this.produceRate;
+      }
+    }
+    if (this.type === 'Tower' && this.towerAttack > 0) {
+      this.towerCooldown -= dt;
+      if (this.towerCooldown <= 0) {
+        const enemy = STATE.enemies.find(e => e.alive && Math.hypot(e.cx - this.cx, e.cy - this.cy) <= this.towerRange);
+        if (enemy) {
+          this.towerCooldown = this.towerRate;
+          enemy.takeDamage(this.towerAttack, scene);
+          spawnProjectile(this.cx, this.cy, enemy.cx, enemy.cy, scene);
+        }
+      }
+    }
+  }
+
+  die(scene) {
+    addLog(`${this.type} was destroyed!`, 'combat');
+    if (this.sprite) { this.sprite.destroy(); this.sprite = null; }
+    if (this.textLabel) { this.textLabel.destroy(); this.textLabel = null; }
+    if (this.hpBar) { this.hpBar.destroy(); this.hpBar = null; }
+    STATE.buildings = STATE.buildings.filter(b => b !== this);
+  }
+}
+
+// ── Resource Nodes ────────────────────────────────────────
+class ResourceNode extends Entity {
+  constructor(cx, cy, resType, amount) {
+    super(cx, cy, resType + ' node');
+    this.resType = resType;
+    this.amount = amount;
+    this.maxAmount = amount;
+    const colors = { food: 0x30A030, wood: 0x806030, gold: 0xC8A000 };
+    this.nodeColor = colors[resType] || 0x808080;
+    this.nodeSymbol = resType === 'food' ? '🌲' : resType === 'wood' ? '🌳' : '⭐';
+  }
+}
+
+// ── Projectile ────────────────────────────────────────────
+function spawnProjectile(sx, sy, tx, ty, scene) {
+  if (!scene) return;
+  const s = cartToIso(sx, sy);
+  const t = cartToIso(tx, ty);
+  const proj = scene.add.circle(s.x, s.y, 3, 0xFFFF60);
+  proj.setDepth(9999);
+  scene.tweens.add({
+    targets: proj, x: t.x, y: t.y, duration: 200,
+    onComplete: () => proj.destroy()
+  });
+}
+
+// ── Log system ────────────────────────────────────────────
+function addLog(msg, type = 'normal') {
+  const panel = document.getElementById('log-panel');
+  const el = document.createElement('div');
+  el.className = 'log-entry' + (type !== 'normal' ? ' ' + type : '');
+  el.textContent = msg;
+  panel.insertBefore(el, panel.firstChild);
+  while (panel.children.length > 30) panel.removeChild(panel.lastChild);
+}
+
+function showNotification(msg) {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+// ── Minimap ───────────────────────────────────────────────
+function drawMinimap(scene) {
+  const canvas = document.getElementById('minimap-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#0A1A08'; ctx.fillRect(0, 0, W, H);
+  const scaleX = W / MAP_W, scaleY = H / MAP_H;
+
+  // terrain
+  ctx.fillStyle = '#1A3010';
+  for (let x = 0; x < MAP_W; x++) for (let y = 0; y < MAP_H; y++) {
+    ctx.fillRect(x * scaleX, y * scaleY, scaleX, scaleY);
+  }
+
+  // resources
+  STATE.entities.forEach(e => {
+    if (e instanceof ResourceNode && e.alive) {
+      ctx.fillStyle = e.resType === 'food' ? '#30A030' : e.resType === 'wood' ? '#806030' : '#C8A000';
+      ctx.fillRect(e.cx * scaleX - 1, e.cy * scaleY - 1, 2, 2);
+    }
+  });
+
+  // buildings
+  STATE.buildings.forEach(b => {
+    if (!b.alive) return;
+    ctx.fillStyle = b.type === 'Town Center' ? '#D4A020' : '#808080';
+    ctx.fillRect(b.cx * scaleX - 2, b.cy * scaleY - 2, 4, 4);
+  });
+
+  // player units
+  STATE.entities.filter(e => e instanceof Villager || (e instanceof Warrior && e.side === 'player')).forEach(e => {
+    if (!e.alive) return;
+    ctx.fillStyle = '#60A0FF';
+    ctx.fillRect(e.cx * scaleX - 1, e.cy * scaleY - 1, 2, 2);
+  });
+
+  // enemies
+  STATE.enemies.forEach(e => {
+    if (!e.alive) return;
+    ctx.fillStyle = '#FF4040';
+    ctx.fillRect(e.cx * scaleX - 1, e.cy * scaleY - 1, 2, 2);
+  });
+
+  // camera view indicator
+  if (scene.cameras && scene.cameras.main) {
+    const cam = scene.cameras.main;
+    const vx = (-cam.scrollX) / (MAP_W * TILE_W * 0.5) * W;
+    const vy = (-cam.scrollY) / (MAP_H * TILE_H * 0.5) * H;
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.strokeRect(vx, vy, cam.width / (MAP_W * TILE_W * 0.5) * W * 10, cam.height / (MAP_H * TILE_H * 0.5) * H * 10);
+  }
+}
+
+// ── BUILDING COSTS ─────────────────────────────────────────
+const BUILDING_COSTS = {
+  'Farm':         { food: 60, wood: 0, gold: 0 },
+  'Lumber Camp':  { food: 0, wood: 100, gold: 0 },
+  'Gold Mine':    { food: 0, wood: 50, gold: 100 },
+  'House':        { food: 0, wood: 100, gold: 0 },
+  'Barracks':     { food: 0, wood: 200, gold: 100 },
+  'Tower':        { food: 0, wood: 150, gold: 100 }
+};
+
+const UNIT_COSTS = {
+  'Villager': { food: 50, wood: 0, gold: 0 },
+  'Knight':   { food: 60, wood: 0, gold: 40 }
+};
+
+// ── PHASER SCENE ──────────────────────────────────────────
+class GameScene extends Phaser.Scene {
+  constructor() { super({ key: 'GameScene' }); }
+
+  preload() {}
+
+  create() {
+    this.tileGfx = this.add.graphics();
+    this.buildGfx = this.add.graphics();
+    this.entityGfx = this.add.graphics();
+    this.effectGfx = this.add.graphics();
+
+    this._drawMap();
+    this._spawnInitial();
+    this._setupCamera();
+    this._setupInput();
+
+    this.time.addEvent({ delay: 50, callback: this._gameLoop, callbackScope: this, loop: true });
+    this.time.addEvent({ delay: 500, callback: this._slowUpdate, callbackScope: this, loop: true });
+    this.time.addEvent({ delay: 1000, callback: this._perSecond, callbackScope: this, loop: true });
+
+    this._buildingMode = null;
+    this._buildPreview = null;
+    this._setupUI();
+
+    addLog('⚔ Feudal Wars has begun!', 'info');
+    addLog('Select villagers and assign them to resources.', 'info');
+    addLog('Build structures to grow your kingdom.', 'info');
+
+    this.minimapTimer = 0;
+
+    this.time.addEvent({
+      delay: 60000,
+      callback: () => this._spawnEnemyWave(),
+      callbackScope: this, loop: true
+    });
+    this.time.addEvent({
+      delay: 90000,
+      callback: () => this._spawnEnemyWave(),
+      callbackScope: this, loop: false
+    });
+  }
+
+  _drawMap() {
+    const g = this.tileGfx;
+    g.clear();
+    for (let cx = 0; cx < MAP_W; cx++) {
+      for (let cy = 0; cy < MAP_H; cy++) {
+        const iso = cartToIso(cx, cy);
+        const darkTile = (cx + cy) % 2 === 0;
+        g.lineStyle(1, 0x3A2810, 0.6);
+        g.fillStyle(darkTile ? 0x2A4A1A : 0x305520, 0.9);
+        g.fillPoints([
+          { x: iso.x, y: iso.y - TILE_H / 2 },
+          { x: iso.x + TILE_W / 2, y: iso.y },
+          { x: iso.x, y: iso.y + TILE_H / 2 },
+          { x: iso.x - TILE_W / 2, y: iso.y }
+        ], true);
+        g.strokePoints([
+          { x: iso.x, y: iso.y - TILE_H / 2 },
+          { x: iso.x + TILE_W / 2, y: iso.y },
+          { x: iso.x, y: iso.y + TILE_H / 2 },
+          { x: iso.x - TILE_W / 2, y: iso.y }
+        ], true);
+        g.setDepth(tileDepth(cx, cy));
+      }
+    }
+  }
+
+  _spawnInitial() {
+    const cx = MAP_W / 2, cy = MAP_H / 2;
+
+    // Town Center
+    this._addBuilding(cx, cy, 'Town Center');
+
+    // Starting villagers
+    for (let i = 0; i < 3; i++) {
+      const v = new Villager(cx - 3 + i * 2, cy + 2);
+      STATE.entities.push(v);
+      STATE.pop++;
+    }
+
+    // Resource nodes scattered around
+    const resources = [
+      ['food', 8], ['food', 6], ['wood', 10], ['wood', 8], ['gold', 5]
+    ];
+    let placed = 0;
+    for (let attempt = 0; attempt < 200 && placed < resources.length; attempt++) {
+      const rx = 5 + Math.floor(Math.random() * (MAP_W - 10));
+      const ry = 5 + Math.floor(Math.random() * (MAP_H - 10));
+      const dist = Math.hypot(rx - cx, ry - cy);
+      if (dist > 5 && dist < 18) {
+        const [type, idx] = resources[placed];
+        const amounts = { food: 300, wood: 400, gold: 200 };
+        const node = new ResourceNode(rx, ry, type, amounts[type]);
+        STATE.entities.push(node);
+        placed++;
+      }
+    }
+
+    addLog(`Kingdom established at (${cx},${cy})`, 'info');
+  }
+
+  _addBuilding(cx, cy, type) {
+    const b = new Building(cx, cy, type);
+    STATE.buildings.push(b);
+    if (b.popBonus) STATE.popCap += b.popBonus;
+    return b;
+  }
+
+  _setupCamera() {
+    const centerIso = cartToIso(MAP_W / 2, MAP_H / 2);
+    this.cameras.main.centerOn(centerIso.x, centerIso.y - 80);
+    this.cameras.main.setZoom(1.0);
+    this._camSpeed = 300;
+    this._keys = this.input.keyboard.addKeys({
+      up: Phaser.Input.Keyboard.KeyCodes.W,
+      down: Phaser.Input.Keyboard.KeyCodes.S,
+      left: Phaser.Input.Keyboard.KeyCodes.A,
+      right: Phaser.Input.Keyboard.KeyCodes.D,
+      zoomIn: Phaser.Input.Keyboard.KeyCodes.Q,
+      zoomOut: Phaser.Input.Keyboard.KeyCodes.E,
+      cancel: Phaser.Input.Keyboard.KeyCodes.ESC
+    });
+    this.input.on('wheel', (ptr, objs, dx, dy) => {
+      const newZoom = Phaser.Math.Clamp(this.cameras.main.zoom - dy * 0.001, 0.4, 2.5);
+      this.cameras.main.setZoom(newZoom);
+    });
+  }
+
+  _setupInput() {
+    this.input.on('pointerdown', this._onPointerDown, this);
+    this.input.on('pointermove', this._onPointerMove, this);
+  }
+
+  _onPointerDown(pointer) {
+    const wx = pointer.worldX, wy = pointer.worldY;
+    const cart = isoToCart(wx, wy);
+    const cx = Math.round(cart.x), cy = Math.round(cart.y);
+
+    if (this._buildingMode) {
+      this._placeBuilding(cx, cy, this._buildingMode);
+      this._buildingMode = null;
+      this._renderFrame();
+      return;
+    }
+
+    // Right click = move/command selected entity
+    if (pointer.rightButtonDown()) {
+      if (STATE.selectedEntity && (STATE.selectedEntity instanceof Villager || STATE.selectedEntity instanceof Warrior)) {
+        const sel = STATE.selectedEntity;
+        // Check if clicking a resource node
+        const node = STATE.entities.find(e => e instanceof ResourceNode && e.alive && Math.abs(e.cx - cx) < 1.5 && Math.abs(e.cy - cy) < 1.5);
+        if (node && sel instanceof Villager) {
+          sel.resourceTarget = node;
+          sel.gatherType = node.resType;
+          sel.fsm.transition('walking_to_resource');
+          addLog(`Villager heading to ${node.resType}...`);
+        } else {
+          if (sel instanceof Warrior) {
+            sel.moveTarget = { x: cx, y: cy };
+            sel.fsm.transition('moving');
+          } else {
+            sel.resourceTarget = null;
+            sel.fsm.transition('idle');
+          }
+        }
+        this._renderFrame();
+        return;
+      }
+    }
+
+    // Left click = select
+    let hit = null;
+    // Check buildings
+    for (const b of STATE.buildings) {
+      if (!b.alive) continue;
+      if (Math.abs(b.cx - cx) < 1.5 && Math.abs(b.cy - cy) < 1.5) { hit = b; break; }
+    }
+    // Check units
+    if (!hit) {
+      for (const e of STATE.entities) {
+        if (!e.alive || e instanceof ResourceNode) continue;
+        if (Math.abs(e.cx - cx) < 1 && Math.abs(e.cy - cy) < 1) { hit = e; break; }
+      }
+    }
+
+    if (STATE.selectedEntity) {
+      if (STATE.selectedEntity.selected !== undefined) STATE.selectedEntity.selected = false;
+    }
+    STATE.selectedEntity = hit;
+    if (hit) {
+      hit.selected = true;
+      this._updateSelectionPanel(hit);
+    } else {
+      this._clearSelectionPanel();
+    }
+    this._renderFrame();
+  }
+
+  _onPointerMove(pointer) {
+    if (this._buildingMode) {
+      const wx = pointer.worldX, wy = pointer.worldY;
+      const cart = isoToCart(wx, wy);
+      const cx = Math.round(cart.x), cy = Math.round(cart.y);
+      if (this._buildPreview) this._buildPreview.set(cx, cy);
+    }
+  }
+
+  _placeBuilding(cx, cy, type) {
+    const cost = BUILDING_COSTS[type];
+    if (!cost) return;
+    if (STATE.resources.food < cost.food || STATE.resources.wood < cost.wood || STATE.resources.gold < cost.gold) {
+      showNotification('Not enough resources!'); return;
+    }
+    STATE.resources.food -= cost.food;
+    STATE.resources.wood -= cost.wood;
+    STATE.resources.gold -= cost.gold;
+    const b = this._addBuilding(cx, cy, type);
+    addLog(`Built ${type} at (${cx},${cy})`, 'info');
+    showNotification(`${type} constructed!`);
+  }
+
+  _setupUI() {
+    this._updateActionButtons(null);
+
+    document.getElementById('age-up-btn').addEventListener('click', () => {
+      const nextAge = STATE.age + 1;
+      if (nextAge >= AGE_COSTS.length) return;
+      const cost = AGE_COSTS[nextAge];
+      if (STATE.resources.food < cost.food || STATE.resources.wood < cost.wood || STATE.resources.gold < cost.gold) {
+        showNotification('Not enough resources to advance!'); return;
+      }
+      STATE.resources.food -= cost.food;
+      STATE.resources.wood -= cost.wood;
+      STATE.resources.gold -= cost.gold;
+      STATE.age = nextAge;
+      addLog(`Advanced to ${STATE.ageNames[STATE.age]}!`, 'info');
+      showNotification(`⚔ ${STATE.ageNames[STATE.age]}!`);
+      this._renderFrame();
+    });
+  }
+
+  _updateSelectionPanel(entity) {
+    const title = document.getElementById('selection-title');
+    const info = document.getElementById('selection-info');
+    title.textContent = `— ${entity.type.toUpperCase()} —`;
+    let text = `HP: ${Math.ceil(entity.hp)}/${entity.maxHp}\n`;
+    if (entity instanceof Villager) {
+      text += `State: ${entity.fsm.current}\nCarrying: ${entity.carry}/${entity.carryMax}\nGathering: ${entity.gatherType || 'none'}\n\nRight-click a resource to harvest!`;
+    } else if (entity instanceof Warrior) {
+      text += `State: ${entity.fsm.current}\nAttack: ${entity.attack}\nSide: ${entity.side}`;
+    } else if (entity instanceof Building) {
+      text += `Status: ${entity.alive ? 'Active' : 'Destroyed'}`;
+      if (entity.produces) text += `\nProducing: ${entity.produces}`;
+    }
+    info.textContent = text;
+    this._updateActionButtons(entity);
+  }
+
+  _clearSelectionPanel() {
+    document.getElementById('selection-title').textContent = '— SELECT A UNIT —';
+    document.getElementById('selection-info').textContent = 'Click on a unit or building to see its details.';
+    this._updateActionButtons(null);
+  }
+
+  _updateActionButtons(entity) {
+    const container = document.getElementById('action-buttons');
+    container.innerHTML = '';
+    const btn = (icon, label, cb, disabled = false) => {
+      const b = document.createElement('div');
+      b.className = 'action-btn' + (disabled ? ' disabled' : '');
+      b.innerHTML = `<span class="btn-icon">${icon}</span>${label}`;
+      if (!disabled) b.addEventListener('click', cb);
+      container.appendChild(b);
+    };
+
+    if (!entity) {
+      // Global build buttons
+      const buildMenu = [
+        ['🌾', 'Farm', 'Farm'], ['🪵', 'Lumber\nCamp', 'Lumber Camp'],
+        ['🪙', 'Gold\nMine', 'Gold Mine'], ['🏠', 'House', 'House'],
+        ['⚔️', 'Barracks', 'Barracks'], ['🗼', 'Tower', 'Tower']
+      ];
+      buildMenu.forEach(([icon, label, type]) => {
+        const c = BUILDING_COSTS[type];
+        const canAfford = STATE.resources.food >= c.food && STATE.resources.wood >= c.wood && STATE.resources.gold >= c.gold;
+        btn(icon, label, () => {
+          this._buildingMode = type;
+          showNotification(`Click map to place ${type}`);
+          addLog(`Building mode: ${type}. Click map to place.`);
+        }, !canAfford);
+      });
+    } else if (entity instanceof Building && entity.type === 'Town Center') {
+      btn('🧑‍🌾', 'Train\nVillager', () => {
+        const cost = UNIT_COSTS['Villager'];
+        if (STATE.resources.food < cost.food) { showNotification('Need 50 food!'); return; }
+        STATE.resources.food -= cost.food;
+        const v = new Villager(entity.cx + 2, entity.cy + 1);
+        STATE.entities.push(v);
+        STATE.pop++;
+        addLog('Villager trained!', 'info');
+      }, STATE.resources.food < 50 || STATE.pop >= STATE.popCap);
+    } else if (entity instanceof Building && entity.type === 'Barracks') {
+      btn('⚔️', 'Train\nKnight', () => {
+        const cost = UNIT_COSTS['Knight'];
+        if (STATE.resources.food < cost.food || STATE.resources.gold < cost.gold) { showNotification('Need 60 food, 40 gold!'); return; }
+        STATE.resources.food -= cost.food; STATE.resources.gold -= cost.gold;
+        const w = new Warrior(entity.cx + 2, entity.cy, 'player');
+        STATE.entities.push(w);
+        STATE.pop++;
+        addLog('Knight trained!', 'info');
+      }, STATE.resources.food < 60 || STATE.resources.gold < 40 || STATE.pop >= STATE.popCap);
+    } else if (entity instanceof Villager) {
+      btn('🌾', 'Harvest\nFood', () => {
+        const node = STATE.entities.find(e => e instanceof ResourceNode && e.resType === 'food' && e.alive);
+        if (node) { entity.resourceTarget = node; entity.gatherType = 'food'; entity.fsm.transition('walking_to_resource'); addLog('Harvesting food...'); }
+        else showNotification('No food sources nearby!');
+      });
+      btn('🪵', 'Chop\nWood', () => {
+        const node = STATE.entities.find(e => e instanceof ResourceNode && e.resType === 'wood' && e.alive);
+        if (node) { entity.resourceTarget = node; entity.gatherType = 'wood'; entity.fsm.transition('walking_to_resource'); addLog('Chopping wood...'); }
+        else showNotification('No wood sources!');
+      });
+      btn('🪙', 'Mine\nGold', () => {
+        const node = STATE.entities.find(e => e instanceof ResourceNode && e.resType === 'gold' && e.alive);
+        if (node) { entity.resourceTarget = node; entity.gatherType = 'gold'; entity.fsm.transition('walking_to_resource'); addLog('Mining gold...'); }
+        else showNotification('No gold deposits!');
+      });
+    } else if (entity instanceof Warrior && entity.side === 'player') {
+      btn('⚔️', 'Attack\nNearest', () => {
+        const enemy = STATE.enemies.find(e => e.alive);
+        if (enemy) { entity.target = enemy; entity.fsm.transition('chasing'); addLog('Knight charging enemy!', 'combat'); }
+        else showNotification('No enemies nearby!');
+      });
+      btn('🏠', 'Return\nHome', () => {
+        const tc = STATE.buildings.find(b => b.type === 'Town Center');
+        if (tc) { entity.moveTarget = { x: tc.cx, y: tc.cy }; entity.fsm.transition('moving'); }
+      });
+    }
+  }
+
+  _gameLoop() {
+    const dt = 0.05; // 50ms tick
+    STATE.gameTime += dt;
+    if (STATE.protectionActive) {
+      STATE.protectionTimer -= dt;
+      if (STATE.protectionTimer <= 0) {
+        STATE.protectionActive = false;
+        document.getElementById('protection-badge').style.display = 'none';
+        addLog('⚠ Initial protection expired! Prepare for attacks!', 'warn');
+        showNotification('⚠ Protection ended! Enemies approach!');
+      } else {
+        const mins = Math.floor(STATE.protectionTimer / 60);
+        const secs = Math.floor(STATE.protectionTimer % 60);
+        document.getElementById('protection-badge').style.display = 'block';
+        document.getElementById('protection-badge').textContent = `🛡 Protection: ${mins}:${secs.toString().padStart(2,'0')}`;
+      }
+    }
+
+    // Update entities
+    for (let i = STATE.entities.length - 1; i >= 0; i--) {
+      const e = STATE.entities[i];
+      if (!e.alive) { STATE.entities.splice(i, 1); continue; }
+      if (e.update) e.update(dt, this);
+    }
+    // Update buildings
+    for (const b of STATE.buildings) { if (b.alive && b.update) b.update(dt, this); }
+    // Update enemies
+    for (let i = STATE.enemies.length - 1; i >= 0; i--) {
+      const e = STATE.enemies[i];
+      if (!e.alive) { STATE.enemies.splice(i, 1); STATE.score += 10; continue; }
+      if (e.update) e.update(dt, this);
+    }
+
+    this._renderFrame();
+  }
+
+  _slowUpdate() {
+    // Update pop count
+    STATE.pop = STATE.entities.filter(e => (e instanceof Villager || (e instanceof Warrior && e.side === 'player')) && e.alive).length;
+    STATE.popCap = 10 + STATE.buildings.filter(b => b.alive && b.type === 'House').length * 5
+                      + STATE.buildings.filter(b => b.alive && b.type === 'Town Center').length * 10;
+
+    // Age up button
+    const ageBtn = document.getElementById('age-up-btn');
+    if (STATE.age < AGE_COSTS.length - 1) {
+      ageBtn.style.display = 'block';
+      const next = AGE_COSTS[STATE.age + 1];
+      ageBtn.textContent = `⚔ → ${STATE.ageNames[STATE.age + 1]} (🌾${next.food} 🪵${next.wood} 🪙${next.gold})`;
+    } else { ageBtn.style.display = 'none'; }
+
+    this.minimapTimer++;
+    if (this.minimapTimer % 4 === 0) drawMinimap(this);
+  }
+
+  _perSecond() {
+    // UI update
+    document.getElementById('food-val').textContent = Math.floor(STATE.resources.food);
+    document.getElementById('wood-val').textContent = Math.floor(STATE.resources.wood);
+    document.getElementById('gold-val').textContent = Math.floor(STATE.resources.gold);
+    document.getElementById('pop-val').textContent = `${STATE.pop}/${STATE.popCap}`;
+    document.getElementById('age-display').textContent = `⚔ ${STATE.ageNames[STATE.age]}`;
+
+    if (STATE.selectedEntity && STATE.selectedEntity.alive) {
+      this._updateSelectionPanel(STATE.selectedEntity);
+    }
+  }
+
+  _spawnEnemyWave() {
+    if (STATE.protectionActive) return;
+    STATE.waves++;
+    const count = 3 + STATE.waves * 2;
+    const side = Math.floor(Math.random() * 4);
+    addLog(`⚠ Enemy wave ${STATE.waves}! ${count} attackers incoming!`, 'combat');
+    showNotification(`⚔ Enemy wave ${STATE.waves} approaching!`);
+    for (let i = 0; i < count; i++) {
+      let ex, ey;
+      if (side === 0) { ex = 1; ey = 1 + Math.random() * (MAP_H - 2); }
+      else if (side === 1) { ex = MAP_W - 2; ey = 1 + Math.random() * (MAP_H - 2); }
+      else if (side === 2) { ex = 1 + Math.random() * (MAP_W - 2); ey = 1; }
+      else { ex = 1 + Math.random() * (MAP_W - 2); ey = MAP_H - 2; }
+      const enemy = new Warrior(ex, ey, 'enemy');
+      enemy.maxHp = 40 + STATE.waves * 10; enemy.hp = enemy.maxHp;
+      enemy.attack = 8 + STATE.waves * 2;
+      STATE.enemies.push(enemy);
+    }
+  }
+
+  _renderFrame() {
+    const g = this.entityGfx;
+    g.clear();
+
+    const offX = 0, offY = 0;
+
+    // Draw resource nodes
+    STATE.entities.forEach(e => {
+      if (!(e instanceof ResourceNode) || !e.alive) return;
+      const iso = cartToIso(e.cx, e.cy);
+      const x = iso.x + offX, y = iso.y + offY;
+      const ratio = e.amount / e.maxAmount;
+      const sz = 14 + ratio * 6;
+      g.fillStyle(e.nodeColor, 0.85);
+      g.fillCircle(x, y - 10, sz);
+      g.lineStyle(1, 0xFFFFFF, 0.3);
+      g.strokeCircle(x, y - 10, sz);
+      g.setDepth(tileDepth(e.cx, e.cy) + 0.3);
+    });
+
+    // Draw buildings
+    STATE.buildings.forEach(b => {
+      if (!b.alive) return;
+      const iso = cartToIso(b.cx, b.cy);
+      const x = iso.x + offX, y = iso.y + offY;
+      const sz = b.bSize;
+      const isSelected = STATE.selectedEntity === b;
+
+      // Shadow
+      g.fillStyle(0x000000, 0.3);
+      g.fillEllipse(x, y + 4, TILE_W * sz * 0.8, TILE_H * sz * 0.4);
+
+      // Building body
+      const col = b.alive ? b.bColor : 0x444444;
+      g.fillStyle(col, 0.9);
+      // Diamond base
+      g.fillPoints([
+        { x: x, y: y - TILE_H * sz * 0.5 - 10 * sz },
+        { x: x + TILE_W * sz * 0.5, y: y - 10 * sz },
+        { x: x, y: y + TILE_H * sz * 0.5 - 10 * sz },
+        { x: x - TILE_W * sz * 0.5, y: y - 10 * sz }
+      ], true);
+      // Roof
+      g.fillStyle(Phaser.Display.Color.IntegerToColor(col).darken(20).color, 0.95);
+      g.fillPoints([
+        { x: x, y: y - TILE_H * sz - 10 * sz },
+        { x: x + TILE_W * sz * 0.5, y: y - TILE_H * sz * 0.5 - 10 * sz },
+        { x: x, y: y - 10 * sz },
+        { x: x - TILE_W * sz * 0.5, y: y - TILE_H * sz * 0.5 - 10 * sz }
+      ], true);
+
+      if (isSelected) {
+        g.lineStyle(2, 0xFFFF00, 0.9);
+        g.strokeEllipse(x, y, TILE_W * sz, TILE_H * sz * 0.5);
+      }
+
+      // HP bar
+      if (b.hp < b.maxHp) {
+        const bw = 32; const bh = 4;
+        g.fillStyle(0x330000, 0.9); g.fillRect(x - bw / 2, y - TILE_H * sz - 18, bw, bh);
+        g.fillStyle(0x00CC00, 0.9); g.fillRect(x - bw / 2, y - TILE_H * sz - 18, bw * (b.hp / b.maxHp), bh);
+      }
+      g.setDepth(tileDepth(b.cx, b.cy) + 0.6);
+    });
+
+    // Draw units
+    [...STATE.entities, ...STATE.enemies].forEach(e => {
+      if (e instanceof ResourceNode || !e.alive) return;
+      const iso = cartToIso(e.cx, e.cy);
+      const x = iso.x + offX, y = iso.y + offY;
+      const isPlayer = !(e instanceof Warrior && e.side === 'enemy');
+      const isSelected = STATE.selectedEntity === e;
+      const col = isPlayer ? (e instanceof Villager ? 0x60A0FF : 0xFFB020) : 0xFF3020;
+
+      // Shadow
+      g.fillStyle(0x000000, 0.25);
+      g.fillEllipse(x, y + 3, 14, 6);
+
+      // Body
+      g.fillStyle(col, 0.95);
+      g.fillCircle(x, y - 8, 7);
+      g.fillStyle(isPlayer ? 0x3060C0 : 0x802010, 0.8);
+      g.fillRect(x - 5, y - 4, 10, 8);
+
+      // Selection ring
+      if (isSelected) {
+        g.lineStyle(2, 0xFFFF00, 1);
+        g.strokeCircle(x, y, 12);
+      }
+
+      // HP bar
+      const bw = 16, bh = 3;
+      g.fillStyle(0x440000, 1); g.fillRect(x - bw / 2, y - 20, bw, bh);
+      g.fillStyle(isPlayer ? 0x00CC00 : 0xFF4400, 1);
+      g.fillRect(x - bw / 2, y - 20, bw * (e.hp / e.maxHp), bh);
+
+      // State indicator dot
+      if (e instanceof Villager) {
+        const stateCol = { idle: 0x808080, gathering: 0x40CC40, walking_to_resource: 0x4080FF, returning: 0xFF8040, depositing: 0xFFCC00 };
+        g.fillStyle(stateCol[e.fsm.current] || 0x808080, 1);
+        g.fillCircle(x + 8, y - 8, 3);
+      }
+
+      g.setDepth(tileDepth(e.cx, e.cy) + 0.8);
+    });
+
+    // Building mode preview
+    if (this._buildingMode) {
+      const ptr = this.input.activePointer;
+      if (ptr) {
+        const wx = ptr.worldX, wy = ptr.worldY;
+        const cart = isoToCart(wx, wy);
+        const cx = Math.round(cart.x), cy = Math.round(cart.y);
+        const iso = cartToIso(cx, cy);
+        g.lineStyle(2, 0x00FF80, 0.8);
+        g.strokePoints([
+          { x: iso.x, y: iso.y - TILE_H / 2 },
+          { x: iso.x + TILE_W / 2, y: iso.y },
+          { x: iso.x, y: iso.y + TILE_H / 2 },
+          { x: iso.x - TILE_W / 2, y: iso.y }
+        ], true);
+        g.fillStyle(0x00FF80, 0.2);
+        g.fillPoints([
+          { x: iso.x, y: iso.y - TILE_H / 2 },
+          { x: iso.x + TILE_W / 2, y: iso.y },
+          { x: iso.x, y: iso.y + TILE_H / 2 },
+          { x: iso.x - TILE_W / 2, y: iso.y }
+        ], true);
+        g.setDepth(99999);
+      }
+    }
+  }
+
+  update(time, delta) {
+    const dt = delta / 1000;
+    const cam = this.cameras.main;
+    const spd = this._camSpeed / cam.zoom;
+
+    if (this._keys.up.isDown) cam.scrollY -= spd * dt;
+    if (this._keys.down.isDown) cam.scrollY += spd * dt;
+    if (this._keys.left.isDown) cam.scrollX -= spd * dt;
+    if (this._keys.right.isDown) cam.scrollX += spd * dt;
+    if (this._keys.zoomIn.isDown) cam.setZoom(Math.min(cam.zoom + 0.01, 2.5));
+    if (this._keys.zoomOut.isDown) cam.setZoom(Math.max(cam.zoom - 0.01, 0.4));
+    if (this._keys.cancel.isDown) { this._buildingMode = null; }
+  }
+}
+
+// ── Boot ──────────────────────────────────────────────────
+const config = {
+  type: Phaser.WEBGL,
+  width: window.innerWidth,
+  height: window.innerHeight,
+  backgroundColor: '#0D0A05',
+  parent: 'game-container',
+  scene: GameScene,
+  render: { antialias: false, pixelArt: false }
+};
+
+const game = new Phaser.Game(config);
+
+window.addEventListener('resize', () => {
+  game.scale.resize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
