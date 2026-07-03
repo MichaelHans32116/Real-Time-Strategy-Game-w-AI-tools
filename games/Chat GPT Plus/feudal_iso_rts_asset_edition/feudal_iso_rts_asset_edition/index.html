@@ -3,34 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Feudal Iso Kingdoms — Asset Edition</title>
+  <title>Feudal Iso Kingdoms | Asset Edition</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="startScreen" class="overlay">
-    <div class="card start-card">
-      <p class="eyebrow">Vanilla HTML5 Canvas RTS + Generated Sprites</p>
-      <h1>Feudal Iso Kingdoms</h1>
-      <p class="muted">Asset Edition: now uses generated isometric terrain, building, and unit sprites while keeping the playable RTS loop: gather, build, train, advance, save, and survive raids.</p>
-      <div class="start-grid">
-        <label>Kingdom
-          <select id="kingdomSelect"></select>
-        </label>
-        <label>Raid Difficulty
-          <select id="difficultySelect">
-            <option value="story">Story Mode — relaxed waves</option>
-            <option value="standard" selected>Standard — balanced RTS</option>
-            <option value="hard">Hard — faster scaling</option>
-          </select>
-        </label>
-      </div>
-      <button id="startBtn" class="primary">Start Kingdom</button>
-      <button id="loadStartBtn" class="secondary">Load Saved Kingdom</button>
-      <div class="tipbox">
-        <strong>Controls</strong><br />
-        Left click / drag = select • Shift + select = add selection • Right click = move/gather/attack/deposit<br />
-        WASD / arrows = camera • Wheel = zoom • B = build menu • Q/W/E/R/T = quick build • Space = pause
-      </div>
+  <div id="startScreen" class="overlay menu-overlay">
+    <div class="menu-backdrop"></div>
+    <div class="menu-shell main-menu-shell">
+      <section class="menu-card main-menu-card">
+        <p class="eyebrow">Classic RTS Launcher</p>
+        <h1>Feudal Iso Kingdoms</h1>
+        <div class="menu-action-list">
+          <button id="newGameBtn" class="primary">New Game</button>
+          <button id="loadStartBtn" class="secondary">Load Game</button>
+          <button id="howToPlayBtn" class="secondary">How to Play</button>
+          <button id="creditsBtn" class="secondary">Credits</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="modeScreen" class="overlay menu-overlay" style="display: none;">
+    <div class="menu-backdrop"></div>
+    <div class="menu-shell mode-shell">
+      <section class="menu-card mode-menu-card">
+        <p class="eyebrow">Select Battle</p>
+        <h2>Choose your warpath</h2>
+        <div class="mode-grid">
+          <button class="mode-card active" data-menu-mode="campaign">
+            <strong>Campaign</strong>
+            <small>Story chapters</small>
+          </button>
+          <button class="mode-card" data-menu-mode="skirmish">
+            <strong>Skirmish</strong>
+            <small>Balanced sandbox</small>
+          </button>
+          <button class="mode-card" data-menu-mode="survival">
+            <strong>Survival</strong>
+            <small>Hold the keep</small>
+          </button>
+          <button class="mode-card" data-menu-mode="custom">
+            <strong>Custom</strong>
+            <small>Your rules</small>
+          </button>
+        </div>
+
+        <div class="menu-setup-row">
+          <label>Kingdom
+            <select id="kingdomSelect"></select>
+          </label>
+          <label>Difficulty
+            <select id="difficultySelect">
+              <option value="story">Story</option>
+              <option value="standard" selected>Standard</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="menu-action-list menu-action-list-inline">
+          <button id="modeBackBtn" class="secondary">Back</button>
+          <button id="startBtn" class="primary">Start Game</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="howToPlayScreen" class="overlay info-overlay" style="display: none;">
+    <div class="menu-card info-card">
+      <p class="eyebrow">How to Play</p>
+      <h2>Core commands</h2>
+      <ul class="info-list">
+        <li>Left click or drag to select units.</li>
+        <li>Right click to move, gather, attack, or deposit.</li>
+        <li>Use the build tab for houses, farms, and production.</li>
+        <li>WASD or arrow keys move the camera.</li>
+      </ul>
+      <button id="closeHowToPlayBtn" class="primary">Close</button>
+    </div>
+  </div>
+
+  <div id="creditsScreen" class="overlay info-overlay" style="display: none;">
+    <div class="menu-card info-card">
+      <p class="eyebrow">Credits</p>
+      <h2>Direction target</h2>
+      <ul class="info-list">
+        <li>Classic RTS mood first.</li>
+        <li>Warcraft and Age of Empires inspired structure.</li>
+        <li>Old sprite energy, clear readability, less brochure text.</li>
+      </ul>
+      <button id="closeCreditsBtn" class="primary">Close</button>
     </div>
   </div>
 
@@ -38,7 +100,7 @@
 
   <aside id="hud">
     <section class="panel topbar">
-      <div><span class="label">Kingdom</span><strong id="kingdomName">—</strong></div>
+      <div><span class="label">Kingdom</span><strong id="kingdomName">-</strong></div>
       <div><span class="label">Age</span><strong id="ageName">Dark Age</strong></div>
       <div><span class="label">Title</span><strong id="titleName">Unranked</strong></div>
       <div><span class="label">Population</span><strong id="popText">0/0</strong></div>
@@ -47,10 +109,10 @@
     </section>
 
     <section class="panel resources">
-      <div>🌾 <strong id="foodText">0</strong><span>Food</span></div>
-      <div>🪵 <strong id="woodText">0</strong><span>Wood</span></div>
-      <div>🪙 <strong id="goldText">0</strong><span>Gold</span></div>
-      <div>⭐ <strong id="scoreText">0</strong><span>Score</span></div>
+      <div>Food <strong id="foodText">0</strong><span>Food</span></div>
+      <div>Wood <strong id="woodText">0</strong><span>Wood</span></div>
+      <div>Gold <strong id="goldText">0</strong><span>Gold</span></div>
+      <div>Score <strong id="scoreText">0</strong><span>Score</span></div>
     </section>
 
     <section class="panel command-panel">
@@ -73,11 +135,11 @@
         <button data-action="vassal">Call Vassal <small id="vassalCostText">120G</small></button>
       </div>
       <div id="tab-build" class="tab-page">
-        <button data-build="house">Q — House <small>40 wood</small></button>
-        <button data-build="farm">W — Farm <small>60 wood</small></button>
-        <button data-build="tower">E — Watch Tower <small>120W 60G</small></button>
-        <button data-build="barracks">R — Barracks <small>175 wood</small></button>
-        <button data-build="market">T — Market <small>120W 80G</small></button>
+        <button data-build="house">Q - House <small>40 wood</small></button>
+        <button data-build="farm">W - Farm <small>60 wood</small></button>
+        <button data-build="tower">E - Watch Tower <small>120W 60G</small></button>
+        <button data-build="barracks">R - Barracks <small>175 wood</small></button>
+        <button data-build="market">T - Market <small>120W 80G</small></button>
       </div>
       <div id="tab-tech" class="tab-page"></div>
       <div id="tab-state" class="tab-page">

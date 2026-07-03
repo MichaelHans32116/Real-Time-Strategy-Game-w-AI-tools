@@ -138,6 +138,65 @@
     hard: { name: 'Hard', protection: 135, waveBase: 68, waveScale: 0.70, enemyHp: 1.18, enemyDamage: 1.18 },
   };
 
+  const MENU_MODES = {
+    campaign: {
+      label: 'Campaign',
+      startLabel: 'Start Game',
+      chip: 'Story',
+      briefing: 'Story chapters and set-piece battles.',
+      pacing: 'Story',
+      plan: 'Chapter route',
+      map: 'Large field',
+      bullets: ['Chapter missions', 'Safer opening', 'Objective first'],
+      difficulty: 'story',
+      resources: { food: 420, wood: 360, gold: 180 },
+      protection: 250,
+      waveBase: 102,
+    },
+    skirmish: {
+      label: 'Skirmish',
+      startLabel: 'Start Game',
+      chip: 'Standard',
+      briefing: 'Classic RTS sandbox.',
+      pacing: 'Balanced',
+      plan: 'Macro and expand',
+      map: 'Standard field',
+      bullets: ['Classic pressure', 'Free play', 'Tight economy'],
+      difficulty: 'standard',
+      resources: { food: 350, wood: 320, gold: 150 },
+      protection: 190,
+      waveBase: 82,
+    },
+    survival: {
+      label: 'Survival',
+      startLabel: 'Start Game',
+      chip: 'Hard',
+      briefing: 'Hold the keep against raids.',
+      pacing: 'Urgent',
+      plan: 'Defend the keep',
+      map: 'Raid map',
+      bullets: ['Faster raids', 'Lean start', 'Stay alive'],
+      difficulty: 'hard',
+      resources: { food: 320, wood: 300, gold: 130 },
+      protection: 135,
+      waveBase: 68,
+    },
+    custom: {
+      label: 'Custom',
+      startLabel: 'Start Game',
+      chip: 'Manual',
+      briefing: 'Choose your kingdom and rules.',
+      pacing: 'Player',
+      plan: 'Your own rules',
+      map: 'Selectable',
+      bullets: ['Pick any difficulty', 'Keep kingdom perks', 'Tune the sandbox'],
+      difficulty: null,
+      resources: { food: 350, wood: 320, gold: 150 },
+      protection: null,
+      waveBase: null,
+    },
+  };
+
   const KINGDOMS = [
     { id: 'france', name: 'France', bonus: 'Villagers gather food +10%', color: '#3b82f6', foodRate: 1.10, woodRate: 1, goldRate: 1 },
     { id: 'denmark', name: 'Denmark', bonus: 'Spearmen train cheaper', color: '#ef4444', foodRate: 1, woodRate: 1, goldRate: 1, spearmanDiscount: 0.82 },
@@ -221,6 +280,251 @@
     return out.join(' ') || 'Free';
   }
   function cloneCost(cost) { return Object.assign({ food: 0, wood: 0, gold: 0 }, cost || {}); }
+
+  const VOICE_LINES = {
+    select: ['Yes, my lord.', 'At once.', 'As you wish.'],
+    villager: ['Working.', 'At once.', 'Yes, my lord.'],
+    spearman: ['For the realm.', 'Ready.', 'March.'],
+    archer: ['Loose the arrows.', 'By your command.', 'Aim true.'],
+    knight: ['Charge.', 'For honor.', 'Swiftly.'],
+    train: ['Troops ready.', 'Fresh recruits.', 'Training complete.'],
+    build: ['Construction begun.', 'Stone and timber.', 'Building started.'],
+    age: ['The age turns.', 'Advance!', 'A new age dawns.'],
+    vassal: ['Reinforcements arrive.', 'The vassals answer.', 'Allies have come.'],
+    wave: ['Raiders incoming.', 'Hold the line.', 'Enemies at the gates.'],
+    command: ['Moving.', 'On the march.', 'Command received.'],
+    error: ['Cannot comply.', 'Not possible.', 'We cannot do that.'],
+    success: ['Done.', 'It is done.', 'Success.'],
+  };
+
+  class GameAudio {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.musicGain = null;
+      this.sfxGain = null;
+      this.scene = 'menu';
+      this.musicTimer = null;
+      this.musicStep = 0;
+      this.lastSpeechAt = 0;
+      this.voices = [];
+      this.voiceHooked = false;
+    }
+
+    get AudioContextCtor() {
+      return window.AudioContext || window.webkitAudioContext || null;
+    }
+
+    refreshVoices() {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      const voices = synth.getVoices ? synth.getVoices() : [];
+      if (voices.length) this.voices = voices;
+      if (!this.voiceHooked) {
+        this.voiceHooked = true;
+        synth.onvoiceschanged = () => {
+          const next = synth.getVoices ? synth.getVoices() : [];
+          if (next.length) this.voices = next;
+        };
+      }
+    }
+
+    ensureContext() {
+      const Ctor = this.AudioContextCtor;
+      if (!Ctor) return false;
+      if (!this.ctx) {
+        this.ctx = new Ctor();
+        this.master = this.ctx.createGain();
+        this.musicGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain.gain.value = 0.055;
+        this.sfxGain.gain.value = 0.16;
+        this.master.gain.value = 0.9;
+        this.musicGain.connect(this.master);
+        this.sfxGain.connect(this.master);
+        this.master.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.refreshVoices();
+      return true;
+    }
+
+    unlock(startMusic = true) {
+      const ready = this.ensureContext();
+      if (ready && startMusic && !this.musicTimer) this.startMusic(this.scene);
+      return ready;
+    }
+
+    setScene(scene) {
+      this.scene = scene || 'menu';
+      if (this.ctx) this.startMusic(this.scene);
+    }
+
+    startMusic(scene = this.scene) {
+      if (!this.ensureContext()) return;
+      this.scene = scene || 'menu';
+      this.stopMusic();
+      this.musicStep = 0;
+      const stepMs = this.scene === 'battle' ? 280 : 520;
+      this.musicTimer = window.setInterval(() => this.tickMusic(), stepMs);
+      this.tickMusic();
+    }
+
+    stopMusic() {
+      if (this.musicTimer) window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+
+    tickMusic() {
+      if (!this.ctx) return;
+      const scene = this.scene;
+      const root = scene === 'battle' ? 174.61 : 220;
+      const scale = scene === 'battle' ? [0, 3, 7, 10, 7, 5, 3, 0] : [0, 5, 7, 10, 7, 5, 3, 2];
+      const degree = scale[this.musicStep % scale.length];
+      const freq = root * Math.pow(2, degree / 12);
+      const bass = root / 2;
+      this.tone(freq, scene === 'battle' ? 0.15 : 0.22, {
+        type: scene === 'battle' ? 'sawtooth' : 'triangle',
+        gain: scene === 'battle' ? 0.018 : 0.015,
+        filter: scene === 'battle' ? 1800 : 1200,
+        output: 'music',
+      });
+      if (this.musicStep % 2 === 0) {
+        this.tone(bass, scene === 'battle' ? 0.12 : 0.16, {
+          type: 'sine',
+          gain: scene === 'battle' ? 0.04 : 0.03,
+          filter: 600,
+          output: 'music',
+        });
+      }
+      if (scene === 'battle' && this.musicStep % 4 === 2) {
+        this.tone(bass * 1.5, 0.06, {
+          type: 'square',
+          gain: 0.015,
+          filter: 900,
+          output: 'music',
+        });
+      }
+      this.musicStep++;
+    }
+
+    tone(freq, dur, opts = {}) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      const output = opts.output === 'music' ? this.musicGain : this.sfxGain;
+      osc.type = opts.type || 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      if (opts.detune) osc.detune.setValueAtTime(opts.detune, now);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(opts.filter || 2000, now);
+      filter.Q.setValueAtTime(opts.q || 0.7, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      const peak = opts.gain || 0.04;
+      gain.gain.exponentialRampToValueAtTime(peak, now + Math.max(0.004, opts.attack || 0.01));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(filter).connect(gain).connect(output || this.master);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+
+    chord(freqs, dur, opts = {}) {
+      freqs.forEach((freq, idx) => this.tone(freq, dur, {
+        ...opts,
+        gain: (opts.gain || 0.04) * (idx === 0 ? 1 : 0.7),
+      }));
+    }
+
+    chooseVoice(kind) {
+      const voices = this.voices.length ? this.voices : (window.speechSynthesis?.getVoices?.() || []);
+      if (!voices.length) return null;
+      const english = voices.filter(v => (v.lang || '').toLowerCase().startsWith('en'));
+      const preferred = kind === 'knight'
+        ? ['microsoft david', 'google us english', 'daniel', 'alex', 'zira']
+        : kind === 'villager'
+          ? ['google us english', 'microsoft david', 'daniel', 'alex', 'zira']
+          : ['microsoft david', 'google us english', 'daniel', 'alex', 'zira'];
+      for (const needle of preferred) {
+        const found = english.find(v => v.name.toLowerCase().includes(needle));
+        if (found) return found;
+      }
+      return english[0] || voices[0];
+    }
+
+    speak(kind, opts = {}) {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      const now = performance.now();
+      const cooldown = opts.cooldown || 650;
+      if (now - this.lastSpeechAt < cooldown) return;
+      this.lastSpeechAt = now;
+      this.refreshVoices();
+      const lines = VOICE_LINES[kind] || [kind];
+      const utter = new SpeechSynthesisUtterance(pick(lines));
+      utter.lang = opts.lang || 'en-US';
+      utter.rate = opts.rate || 0.95;
+      utter.pitch = opts.pitch || 0.9;
+      utter.volume = opts.volume || 0.85;
+      const voice = this.chooseVoice(kind);
+      if (voice) utter.voice = voice;
+      try {
+        synth.cancel();
+        synth.speak(utter);
+      } catch (err) {
+        console.warn('Speech synthesis failed', err);
+      }
+    }
+
+    play(kind, opts = {}) {
+      this.unlock(opts.startMusic !== false);
+      if (!this.ctx) return;
+      switch (kind) {
+        case 'confirm':
+          this.chord([523.25, 659.25, 783.99], 0.18, { type: 'triangle', gain: 0.022, filter: 2600 });
+          break;
+        case 'menu':
+          this.tone(392, 0.09, { type: 'triangle', gain: 0.018, filter: 1800 });
+          this.tone(523.25, 0.08, { type: 'triangle', gain: 0.016, filter: 1800 });
+          break;
+        case 'select':
+          this.tone(392, 0.05, { type: 'triangle', gain: 0.014, filter: 2200 });
+          break;
+        case 'command':
+          this.tone(294, 0.08, { type: 'square', gain: 0.016, filter: 1400 });
+          break;
+        case 'build':
+          this.chord([220, 277.18, 329.63], 0.16, { type: 'triangle', gain: 0.02, filter: 1800 });
+          break;
+        case 'train':
+          this.chord([330, 440, 523.25], 0.12, { type: 'triangle', gain: 0.018, filter: 2400 });
+          break;
+        case 'age':
+          this.chord([261.63, 329.63, 392, 523.25], 0.24, { type: 'triangle', gain: 0.02, filter: 2000 });
+          break;
+        case 'vassal':
+          this.chord([196, 246.94, 293.66], 0.22, { type: 'triangle', gain: 0.02, filter: 1600 });
+          break;
+        case 'wave':
+          this.tone(196, 0.14, { type: 'square', gain: 0.022, filter: 1200 });
+          this.tone(164.81, 0.12, { type: 'square', gain: 0.018, filter: 900 });
+          break;
+        case 'error':
+          this.tone(146.83, 0.1, { type: 'sawtooth', gain: 0.016, filter: 1000 });
+          break;
+        case 'pause':
+          this.tone(220, 0.08, { type: 'sine', gain: 0.014, filter: 1400 });
+          break;
+        case 'success':
+          this.chord([392, 493.88, 587.33], 0.15, { type: 'triangle', gain: 0.018, filter: 2200 });
+          break;
+        case 'attack':
+          this.tone(330, 0.06, { type: 'square', gain: 0.014, filter: 1500 });
+          break;
+      }
+    }
+  }
 
   class EventBus {
     constructor() { this.listeners = new Map(); }
@@ -854,6 +1158,7 @@
       this.kingdom = KINGDOMS[0];
       this.difficultyKey = 'standard';
       this.difficulty = DIFFICULTY.standard;
+      this.menuMode = 'campaign';
       this.resources = { food: 350, wood: 320, gold: 150 };
       this.currentAge = 1;
       this.score = 0;
@@ -871,7 +1176,12 @@
       this.lastUiUpdate = 0;
       this.frame = 0;
       this.objectives = [];
+      this.audio = new GameAudio();
+      this.audio.setScene('menu');
+      window.addEventListener('pointerdown', () => this.audio.unlock(), { once: true });
+      window.addEventListener('keydown', () => this.audio.unlock(), { once: true });
 
+      this.prepareMenuBackdrop();
       this.bindDom();
       this.bindInput();
       this.resize();
@@ -885,10 +1195,22 @@
     bindDom() {
       this.ui = {
         startScreen: document.getElementById('startScreen'),
+        modeScreen: document.getElementById('modeScreen'),
+        howToPlayScreen: document.getElementById('howToPlayScreen'),
+        creditsScreen: document.getElementById('creditsScreen'),
+        newGameBtn: document.getElementById('newGameBtn'),
+        modeBackBtn: document.getElementById('modeBackBtn'),
+        howToPlayBtn: document.getElementById('howToPlayBtn'),
+        creditsBtn: document.getElementById('creditsBtn'),
+        closeHowToPlayBtn: document.getElementById('closeHowToPlayBtn'),
+        closeCreditsBtn: document.getElementById('closeCreditsBtn'),
         kingdomSelect: document.getElementById('kingdomSelect'),
         difficultySelect: document.getElementById('difficultySelect'),
         startBtn: document.getElementById('startBtn'),
         loadStartBtn: document.getElementById('loadStartBtn'),
+        menuModeChip: document.getElementById('menuModeChip'),
+        menuKingdomChip: document.getElementById('menuKingdomChip'),
+        menuScoreChip: document.getElementById('menuScoreChip'),
         kingdomName: document.getElementById('kingdomName'), ageName: document.getElementById('ageName'), titleName: document.getElementById('titleName'),
         popText: document.getElementById('popText'), protectionText: document.getElementById('protectionText'), waveText: document.getElementById('waveText'),
         foodText: document.getElementById('foodText'), woodText: document.getElementById('woodText'), goldText: document.getElementById('goldText'), scoreText: document.getElementById('scoreText'),
@@ -896,6 +1218,7 @@
         objectiveList: document.getElementById('objectiveList'), toast: document.getElementById('toast'), buildHint: document.getElementById('buildHint'),
         ageCostText: document.getElementById('ageCostText'), vassalCostText: document.getElementById('vassalCostText'), speedText: document.getElementById('speedText'),
         pauseBtn: document.getElementById('pauseBtn'), techTab: document.getElementById('tab-tech'),
+        menuModeButtons: [...document.querySelectorAll('[data-menu-mode]')],
       };
       for (const k of KINGDOMS) {
         const opt = document.createElement('option');
@@ -903,20 +1226,36 @@
         opt.textContent = `${k.name} — ${k.bonus}`;
         this.ui.kingdomSelect.appendChild(opt);
       }
+      for (const opt of this.ui.kingdomSelect.options) {
+        opt.textContent = opt.textContent.split(' ')[0];
+      }
+      this.ui.newGameBtn.addEventListener('click', () => { this.audio.play('confirm'); this.showModeSelectMenu(); });
+      this.ui.modeBackBtn.addEventListener('click', () => { this.audio.play('menu'); this.showMainMenu(); });
       this.ui.startBtn.addEventListener('click', () => {
+        this.audio.play('confirm');
         this.kingdom = KINGDOMS.find(k => k.id === this.ui.kingdomSelect.value) || KINGDOMS[0];
-        this.difficultyKey = this.ui.difficultySelect.value;
-        this.difficulty = DIFFICULTY[this.difficultyKey] || DIFFICULTY.standard;
-        this.startNewGame();
+        this.startNewGame(this.menuMode);
       });
-      this.ui.loadStartBtn.addEventListener('click', () => this.loadGame(true));
+      this.ui.loadStartBtn.addEventListener('click', () => { this.audio.play('confirm'); this.loadGame(true); });
+      this.ui.howToPlayBtn.addEventListener('click', () => { this.audio.play('menu'); this.showHowToPlay(); });
+      this.ui.creditsBtn.addEventListener('click', () => { this.audio.play('menu'); this.showCredits(); });
+      this.ui.closeHowToPlayBtn.addEventListener('click', () => { this.audio.play('menu'); this.hideHowToPlay(); });
+      this.ui.closeCreditsBtn.addEventListener('click', () => { this.audio.play('menu'); this.hideCredits(); });
       this.ui.pauseBtn.addEventListener('click', () => this.togglePause());
+      this.ui.difficultySelect.addEventListener('change', () => {
+        if (this.menuMode === 'custom') this.syncMenuMode('custom');
+      });
+      this.ui.kingdomSelect.addEventListener('change', () => this.updateMenuChips());
+      this.ui.menuModeButtons.forEach(btn => {
+        btn.addEventListener('click', () => { this.audio.play('select'); this.syncMenuMode(btn.dataset.menuMode); });
+      });
       document.querySelectorAll('[data-action]').forEach(btn => btn.addEventListener('click', () => this.handleAction(btn.dataset.action)));
       document.querySelectorAll('[data-build]').forEach(btn => btn.addEventListener('click', () => this.setBuildMode(btn.dataset.build)));
       document.querySelectorAll('.tab').forEach(btn => {
         btn.addEventListener('click', () => this.setTab(btn.dataset.tab));
       });
       this.renderTechButtons();
+      this.syncMenuMode(this.menuMode);
     }
 
     bindInput() {
@@ -983,16 +1322,118 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    startNewGame() {
+    prepareMenuBackdrop() {
+      this.map = [];
+      this.units = [];
+      this.buildings = [];
+      this.resourceNodes = [];
+      this.projectiles = [];
+      this.floatingTexts = [];
+      this.selected = [];
+      this.pathVersion = 1;
+      this.flow.clear();
+      this.generateMap();
+      this.camera.x = cartToIso(28, 28).x;
+      this.camera.y = cartToIso(28, 28).y - 140;
+      this.camera.zoom = 1;
+    }
+
+    updateMenuChips() {
+      if (this.ui?.menuKingdomChip) {
+        const kingdom = KINGDOMS.find(k => k.id === this.ui.kingdomSelect.value) || KINGDOMS[0];
+        this.ui.menuKingdomChip.textContent = kingdom.name;
+      }
+      if (this.ui?.menuModeChip) {
+        const mode = this.getMenuMode(this.menuMode);
+        this.ui.menuModeChip.textContent = mode.label;
+      }
+      if (this.ui?.menuScoreChip) this.ui.menuScoreChip.textContent = fmt(this.score || 0);
+    }
+
+    hideAllMenus() {
+      if (this.ui?.startScreen) this.ui.startScreen.style.display = 'none';
+      if (this.ui?.modeScreen) this.ui.modeScreen.style.display = 'none';
+      if (this.ui?.howToPlayScreen) this.ui.howToPlayScreen.style.display = 'none';
+      if (this.ui?.creditsScreen) this.ui.creditsScreen.style.display = 'none';
+    }
+
+    showMainMenu(forceBackdrop = false) {
+      if (forceBackdrop || !this.map.length) this.prepareMenuBackdrop();
+      this.running = false;
+      this.paused = false;
+      document.body.classList.remove('running');
+      this.audio.setScene('menu');
+      this.hideAllMenus();
+      if (this.ui?.startScreen) this.ui.startScreen.style.display = 'flex';
+      this.syncMenuMode(this.menuMode);
+    }
+
+    showModeSelectMenu() {
+      this.audio.setScene('menu');
+      this.hideAllMenus();
+      if (this.ui?.modeScreen) this.ui.modeScreen.style.display = 'flex';
+      this.syncMenuMode(this.menuMode);
+    }
+
+    showHowToPlay() {
+      this.audio.setScene('menu');
+      this.hideAllMenus();
+      if (this.ui?.howToPlayScreen) this.ui.howToPlayScreen.style.display = 'flex';
+    }
+
+    hideHowToPlay() {
+      if (this.ui?.howToPlayScreen) this.ui.howToPlayScreen.style.display = 'none';
+      this.showMainMenu();
+    }
+
+    showCredits() {
+      this.audio.setScene('menu');
+      this.hideAllMenus();
+      if (this.ui?.creditsScreen) this.ui.creditsScreen.style.display = 'flex';
+    }
+
+    hideCredits() {
+      if (this.ui?.creditsScreen) this.ui.creditsScreen.style.display = 'none';
+      this.showMainMenu();
+    }
+
+    getMenuMode(modeKey) {
+      return MENU_MODES[modeKey] || MENU_MODES.campaign;
+    }
+
+    syncMenuMode(modeKey) {
+      const mode = this.getMenuMode(modeKey);
+      this.menuMode = modeKey in MENU_MODES ? modeKey : 'campaign';
+      this.ui.menuModeButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.menuMode === this.menuMode));
+      if (this.menuMode !== 'custom' && mode.difficulty) this.ui.difficultySelect.value = mode.difficulty;
+      this.ui.difficultySelect.disabled = this.menuMode !== 'custom';
+      this.ui.startBtn.textContent = mode.startLabel;
+      this.updateMenuChips();
+    }
+
+    startNewGame(modeKey = this.menuMode) {
+      const mode = this.getMenuMode(modeKey);
+      this.menuMode = modeKey in MENU_MODES ? modeKey : 'campaign';
+      this.kingdom = KINGDOMS.find(k => k.id === this.ui.kingdomSelect.value) || KINGDOMS[0];
+      const difficultyKey = this.menuMode === 'custom'
+        ? (this.ui.difficultySelect.value || 'standard')
+        : mode.difficulty || 'standard';
+      this.difficultyKey = difficultyKey;
+      this.difficulty = DIFFICULTY[this.difficultyKey] || DIFFICULTY.standard;
       nextId = 1;
       this.map = [];
       this.units = []; this.buildings = []; this.resourceNodes = []; this.projectiles = []; this.floatingTexts = [];
       this.selected = []; this.techs = new Set(); this.vassalsCalled = 0; this.kills = 0; this.wave = 0;
       this.pathVersion = 1; this.flow.clear();
-      this.resources = { food: 350, wood: 320, gold: 150 + (this.kingdom.startGold || 0) };
+      const startResources = mode.resources || { food: 350, wood: 320, gold: 150 };
+      this.resources = {
+        food: startResources.food,
+        wood: startResources.wood,
+        gold: startResources.gold + (this.kingdom.startGold || 0),
+      };
       this.currentAge = 1; this.score = 0;
-      this.protectionTimer = this.difficulty.protection;
-      this.waveTimer = this.difficulty.waveBase;
+      this.protectionTimer = mode.protection ?? this.difficulty.protection;
+      this.waveTimer = mode.waveBase ?? this.difficulty.waveBase;
       this.gameSpeed = 1; this.paused = false;
       this.generateMap();
       // Sculpt a readable starting village so the game immediately looks like an RTS map, not an empty canvas.
@@ -1019,10 +1460,15 @@
       this.camera.x = cartToIso(10, 10).x;
       this.camera.y = cartToIso(10, 10).y - 110;
       this.running = true;
-      this.ui.startScreen.style.display = 'none';
+      document.body.classList.add('running');
+      this.hideAllMenus();
       this.logEntries = [];
+      this.audio.setScene('battle');
+      this.addLog('Mode selected', `${mode.label} begins with ${this.difficulty.name} difficulty.`);
       this.addLog('Kingdom founded', `${this.kingdom.name} begins under initial protection.`);
-      this.addLog('Objective', 'Gather resources, build houses, then defend the Keep.');
+      this.addLog('Objective', mode.label === 'Campaign'
+        ? 'Secure the village, expand the economy, and push toward the next chapter.'
+        : 'Gather resources, build houses, then defend the Keep.');
       this.updateObjectives();
       this.updateUI(true);
     }
@@ -1139,6 +1585,8 @@
         if (this.wave >= 7 && i % 5 === 0) type = 'ram';
         this.addUnit(type, spawn.x + rand(-1.2, 1.2), spawn.y + rand(-1.2, 1.2), 'enemy');
       }
+      this.audio.play('wave');
+      this.audio.speak('wave', { cooldown: 1300, pitch: 0.82, rate: 0.92 });
       this.addLog(`Wave ${this.wave}`, `${count} enemies are marching toward your Keep.`);
       this.toast(`Raid Wave ${this.wave} incoming!`);
     }
@@ -1154,24 +1602,28 @@
       if (!isAssetPackReady(this.assets)) {
         ctx.fillStyle = 'rgba(255,255,255,.78)'; ctx.font = '12px system-ui'; ctx.fillText(`Loading sprites ${this.assets.loaded}/${this.assets.total}`, 16, 24);
       }
-      if (!this.running || !this.map.length) return;
+      if (!this.map.length) return;
       this.drawMap(ctx);
-      const drawables = [
-        ...this.resourceNodes,
-        ...this.buildings,
-        ...this.units,
-      ].filter(o => !o.dead).sort((a, b) => {
-        const ad = (a.x + a.y) * 100 + (a.kind === 'unit' ? 60 : a.kind === 'building' ? 30 : 0);
-        const bd = (b.x + b.y) * 100 + (b.kind === 'unit' ? 60 : b.kind === 'building' ? 30 : 0);
-        return ad - bd;
-      });
-      for (const d of drawables) d.draw(ctx, this);
-      for (const p of this.projectiles) p.draw(ctx, this);
-      this.drawFloatingText(ctx);
-      this.drawSelectionRect(ctx);
-      this.drawBuildGhost(ctx);
-      this.drawPausedOverlay(ctx);
-      this.drawMinimap();
+      if (this.running) {
+        const drawables = [
+          ...this.resourceNodes,
+          ...this.buildings,
+          ...this.units,
+        ].filter(o => !o.dead).sort((a, b) => {
+          const ad = (a.x + a.y) * 100 + (a.kind === 'unit' ? 60 : a.kind === 'building' ? 30 : 0);
+          const bd = (b.x + b.y) * 100 + (b.kind === 'unit' ? 60 : b.kind === 'building' ? 30 : 0);
+          return ad - bd;
+        });
+        for (const d of drawables) d.draw(ctx, this);
+        for (const p of this.projectiles) p.draw(ctx, this);
+        this.drawFloatingText(ctx);
+        this.drawSelectionRect(ctx);
+        this.drawBuildGhost(ctx);
+        this.drawPausedOverlay(ctx);
+        this.drawMinimap();
+      } else {
+        for (const r of this.resourceNodes) r.draw(ctx, this);
+      }
     }
 
     drawMap(ctx) {
@@ -1212,10 +1664,12 @@
           }
         }
       }
-      const mw = this.mouseWorldTile();
-      if (this.inBounds(mw.x, mw.y)) {
-        const p = this.worldToScreen(mw.x + .5, mw.y + .5);
-        drawDiamond(ctx, p.x, p.y, TILE_WIDTH * this.camera.zoom, TILE_HEIGHT * this.camera.zoom, 'rgba(255,255,255,.05)', 'rgba(255,255,255,.45)');
+      if (this.running) {
+        const mw = this.mouseWorldTile();
+        if (this.inBounds(mw.x, mw.y)) {
+          const p = this.worldToScreen(mw.x + .5, mw.y + .5);
+          drawDiamond(ctx, p.x, p.y, TILE_WIDTH * this.camera.zoom, TILE_HEIGHT * this.camera.zoom, 'rgba(255,255,255,.05)', 'rgba(255,255,255,.45)');
+        }
       }
     }
 
@@ -1322,6 +1776,14 @@
       }
       this.updateSelectionFlags();
       this.updateUI(true);
+      if (!append && !this.mouse.drag && this.selected.length === 1) {
+        const sel = this.selected[0];
+        if (sel?.kind === 'unit' && sel.team === 'player') {
+          const barkKind = VOICE_LINES[sel.type] ? sel.type : 'select';
+          this.audio.play('select');
+          this.audio.speak(barkKind, { cooldown: 800, pitch: sel.type === 'knight' ? 0.84 : sel.type === 'archer' ? 1.02 : 0.92 });
+        }
+      }
     }
 
     issueRightClick() {
@@ -1331,11 +1793,15 @@
       const target = this.entityAtWorld(this.mouse.worldX, this.mouse.worldY, true);
       if (target && target.kind === 'resource') {
         for (const u of units) u.commandGather(target);
+        this.audio.play('command');
+        this.audio.speak('command', { cooldown: 900, pitch: 0.92 });
         this.toast(`Gather ${target.resourceType}.`);
         return;
       }
       if (target && target.team === 'enemy') {
         for (const u of units) u.commandAttack(target);
+        this.audio.play('attack');
+        this.audio.speak('command', { cooldown: 900, pitch: 0.86 });
         this.toast('Attack command issued.');
         return;
       }
@@ -1351,6 +1817,8 @@
       const tile = this.mouseWorldTile();
       const positions = this.formationPositions(tile.x + .5, tile.y + .5, units.length);
       units.forEach((u, i) => u.commandMove(positions[i].x, positions[i].y));
+      this.audio.play('command');
+      this.audio.speak('command', { cooldown: 900, pitch: 0.94 });
     }
 
     formationPositions(x, y, count) {
@@ -1370,6 +1838,7 @@
       this.setTab('build');
       this.buildMode = this.buildMode === type ? null : type;
       document.querySelectorAll('[data-build]').forEach(b => b.classList.toggle('active', b.dataset.build === this.buildMode));
+      this.audio.play('select');
       this.toast(this.buildMode ? `Build mode: ${BUILDINGS[this.buildMode].label}` : 'Build mode cancelled.');
     }
     cancelModes() { this.buildMode = null; document.querySelectorAll('[data-build]').forEach(b => b.classList.remove('active')); }
@@ -1378,8 +1847,8 @@
       document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
       const page = document.getElementById(`tab-${tab}`); if (page) page.classList.add('active');
     }
-    togglePause() { this.paused = !this.paused; this.ui.pauseBtn.textContent = this.paused ? 'Resume' : 'Pause'; this.toast(this.paused ? 'Paused.' : 'Resumed.'); }
-    setSpeed(s) { this.gameSpeed = clamp(s, .75, 2); this.ui.speedText.textContent = `${this.gameSpeed}x`; this.toast(`Game speed ${this.gameSpeed}x`); }
+    togglePause() { this.paused = !this.paused; this.ui.pauseBtn.textContent = this.paused ? 'Resume' : 'Pause'; this.audio.play('pause'); this.toast(this.paused ? 'Paused.' : 'Resumed.'); }
+    setSpeed(s) { this.gameSpeed = clamp(s, .75, 2); this.ui.speedText.textContent = `${this.gameSpeed}x`; this.audio.play('select'); this.toast(`Game speed ${this.gameSpeed}x`); }
 
     placeBuilding(type, x, y) {
       if (!this.canPlaceBuilding(type, x, y)) { this.toast('Cannot place building there.'); return false; }
@@ -1390,6 +1859,8 @@
       if (type === 'farm') {
         for (let yy = y; yy < y + b.def.h; yy++) for (let xx = x; xx < x + b.def.w; xx++) if (this.inBounds(xx, yy)) this.map[yy][xx] = TILE.FARM;
       }
+      this.audio.play('build');
+      this.audio.speak('build', { cooldown: 1000, pitch: 0.9 });
       this.addLog('Constructed', `${b.def.label} placed at ${x}, ${y}.`);
       this.toast(`${b.def.label} built.`);
       this.updateUI(true);
@@ -1433,6 +1904,8 @@
       const u = this.addUnit(type, spawn.x + .5, spawn.y + .5, 'player');
       this.score += 18;
       this.addFloatingText(def.label, u.x, u.y, '#bfdbfe');
+      this.audio.play('train');
+      this.audio.speak(type, { cooldown: 1000, pitch: type === 'knight' ? 0.82 : type === 'archer' ? 1.0 : 0.92 });
       this.toast(`${def.label} trained.`);
       return true;
     }
@@ -1456,6 +1929,8 @@
       if (!this.spend(age.cost)) { this.toast(`Need ${costText(age.cost)} to advance.`); return false; }
       this.currentAge++;
       this.score += Math.round(300 * (this.kingdom.techScore || 1));
+      this.audio.play('age');
+      this.audio.speak('age', { cooldown: 1200, pitch: 0.86, rate: 0.9 });
       this.addLog('Age Advanced', `Your kingdom reached ${this.getAge().name}.`);
       this.toast(`Advanced to ${this.getAge().name}!`);
       this.renderTechButtons();
@@ -1477,6 +1952,8 @@
         this.addUnit(pack[i % pack.length], p.x + .5, p.y + .5, 'player');
       }
       this.score += 85;
+      this.audio.play('vassal');
+      this.audio.speak('vassal', { cooldown: 1200, pitch: 0.88, rate: 0.92 });
       this.addLog('Vassal Arrived', `A loyal vassal sent reinforcements. (${this.vassalsCalled}/${title.vassalLimit})`);
       this.toast('Vassal reinforcements arrived.');
       return true;
@@ -1510,6 +1987,8 @@
       if (id === 'wheelbarrow') {
         for (const u of this.units) if (u.type === 'villager') u.carryMax = this.getVillagerCarryMax();
       }
+      this.audio.play('success');
+      this.audio.speak('success', { cooldown: 1100, pitch: 0.92, rate: 0.94 });
       this.addLog('Technology', `${tech.name} researched.`);
       this.toast(`${tech.name} researched.`);
       this.renderTechButtons();
@@ -1597,13 +2076,15 @@
 
     worldToScreen(x, y) {
       const iso = cartToIso(x, y);
+      const offsetX = this.running ? Math.max(330, (window.innerWidth - 410) / 2) : window.innerWidth / 2;
       return {
-        x: Math.max(330, (window.innerWidth - 410) / 2) + (iso.x - this.camera.x) * this.camera.zoom,
+        x: offsetX + (iso.x - this.camera.x) * this.camera.zoom,
         y: 102 + (iso.y - this.camera.y) * this.camera.zoom,
       };
     }
     screenToWorld(x, y) {
-      const isoX = (x - Math.max(330, (window.innerWidth - 410) / 2)) / this.camera.zoom + this.camera.x;
+      const offsetX = this.running ? Math.max(330, (window.innerWidth - 410) / 2) : window.innerWidth / 2;
+      const isoX = (x - offsetX) / this.camera.zoom + this.camera.x;
       const isoY = (y - 102) / this.camera.zoom + this.camera.y;
       return isoToCart(isoX, isoY);
     }
@@ -1682,7 +2163,9 @@
         const data = JSON.parse(raw);
         this.deserialize(data);
         this.running = true; this.paused = false;
-        this.ui.startScreen.style.display = 'none';
+        document.body.classList.add('running');
+        this.audio.setScene('battle');
+        this.hideAllMenus();
         this.toast('Save loaded.');
         this.addLog('Loaded', 'Saved kingdom restored.');
         this.updateUI(true);
@@ -1702,8 +2185,7 @@
     confirmReset() {
       if (confirm('Reset this kingdom and start over?')) {
         localStorage.removeItem(SAVE_KEY);
-        this.ui.startScreen.style.display = 'grid';
-        this.running = false;
+        this.showMainMenu(true);
       }
     }
     serialize() {
@@ -1754,6 +2236,9 @@
 
     gameOver(won) {
       this.paused = true;
+      this.audio.stopMusic();
+      this.audio.play(won ? 'success' : 'error', { startMusic: false });
+      this.audio.speak(won ? 'success' : 'error', { cooldown: 1000, pitch: won ? 0.92 : 0.78, rate: 0.9 });
       this.addLog(won ? 'Victory' : 'Defeat', won ? 'Imperial kingdom survived the war.' : 'Your Keep has fallen.');
       this.toast(won ? 'Victory! You survived.' : 'Defeat. The Keep fell.');
     }
