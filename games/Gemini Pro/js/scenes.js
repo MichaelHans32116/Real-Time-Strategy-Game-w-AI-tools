@@ -71,6 +71,44 @@
                 g.fillStyle(0x000000, 0.4); g.fillEllipse(16, 28, 12, 6); g.fillStyle(0xff1744); g.fillCircle(16, 20, 6); g.fillStyle(0xe0e0e0); g.fillRect(14, 10, 4, 6); g.generateTexture('item_potion', 32, 32); g.clear();
                 g.fillStyle(0x000000, 0.4); g.fillEllipse(16, 28, 12, 6); g.fillStyle(0x311b92); g.fillRect(10, 10, 12, 14); g.fillStyle(0xffd700); g.fillRect(16, 10, 2, 14); g.generateTexture('item_tome', 32, 32); g.clear();
 
+                // Scaffolding texture
+                g.lineStyle(2, 0x8d6e63, 1.0);
+                g.strokeRect(2, 2, 60, 60);
+                g.beginPath();
+                g.moveTo(2, 2); g.lineTo(62, 62);
+                g.moveTo(62, 2); g.lineTo(2, 62);
+                g.moveTo(2, 32); g.lineTo(62, 32);
+                g.moveTo(32, 2); g.lineTo(32, 62);
+                g.strokePath();
+                g.generateTexture('bld_scaffolding', 64, 64);
+                g.clear();
+
+                // Dynamic light halo
+                let canvas = this.textures.createCanvas('light_halo', 128, 64);
+                let ctx = canvas.context;
+                let grad = ctx.createRadialGradient(64, 32, 0, 64, 32, 64);
+                grad.addColorStop(0, 'rgba(255, 200, 100, 1.0)');
+                grad.addColorStop(0.3, 'rgba(255, 150, 50, 0.5)');
+                grad.addColorStop(0.7, 'rgba(255, 100, 30, 0.15)');
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 128, 64);
+                // bld_cage texture
+                g.lineStyle(2, 0x8d6e63, 1.0);
+                g.strokeRect(8, 8, 48, 48);
+                for (let i = 16; i < 48; i += 8) {
+                    g.beginPath(); g.moveTo(i, 8); g.lineTo(i, 56); g.strokePath();
+                }
+                g.generateTexture('bld_cage', 64, 64);
+                g.clear();
+
+                // bld_shrine texture
+                g.fillStyle(0x78909c); g.fillRect(16, 16, 32, 40);
+                g.fillStyle(0xffd700); g.fillCircle(32, 28, 6);
+                g.fillStyle(0x455a64); g.fillRect(10, 48, 44, 16);
+                g.generateTexture('bld_shrine', 64, 64);
+                g.clear();
+
                 // Load real sprite textures (overwrite vectors on load success)
                 this.load.image('tile_grass', 'assets/tiles/grass1.png');
                 this.load.image('tile_grass_var', 'assets/tiles/grass2.png');
@@ -113,6 +151,7 @@
             constructor() { super('MainGame'); }
 
             create() {
+                window.gameInstance = this;
                 this.terrainSprites = [];
                 mapRNG = createSeededRNG(GameState.currentMap.seed);
                 this.generateTerrain(); 
@@ -132,6 +171,12 @@
                 GameState.fogGrid = [];
                 this.fogGraphics = this.add.graphics();
                 this.fogGraphics.depth = 20000;
+
+                // Ambient lighting overlay
+                this.ambientOverlay = this.add.rectangle(centerIso.x, centerIso.y, GRID_SIZE * TILE_W * 2, GRID_SIZE * TILE_H * 2, 0x111126).setOrigin(0.5);
+                this.ambientOverlay.depth = 15000;
+                this.ambientOverlay.setBlendMode(Phaser.BlendModes.MULTIPLY);
+                this.ambientOverlay.setAlpha(0);
 
                 window.showMainMenu();
             }
@@ -171,12 +216,19 @@
                     let campTile = this.getValidEdgeTile();
                     this.generateEnemyBase(campTile.x, campTile.y);
                 } else if (GameState.currentMode.id === 'adventure') {
-                    if (GameState.currentMission === 'mission_3') {
+                    if (GameState.currentMission === 'mission_2') {
+                        new RTSBuilding(this, 35, 15, 'cage', 'enemy', 1, 1, 150);
+                        new RTSUnit(this, 34, 16, 'bandit', 'enemy');
+                        new RTSUnit(this, 36, 14, 'bandit', 'enemy');
+                    } else if (GameState.currentMission === 'mission_3') {
                         let spots = [{x: 10, y: 15}, {x: 40, y: 12}, {x: 25, y: 38}];
                         spots.forEach((spot, idx) => {
                             new RTSBuilding(this, spot.x, spot.y, 'enemy_hut', 'enemy', 1, 1, 300);
                             new RTSUnit(this, spot.x + 1, spot.y + 1, 'bandit', 'enemy');
                         });
+                        new RTSBuilding(this, 25, 20, 'shrine', 'enemy', 1, 1, 200);
+                        new RTSUnit(this, 24, 21, 'bandit', 'enemy');
+                        new RTSUnit(this, 26, 19, 'bandit', 'enemy');
                     } else if (GameState.currentMission === 'mission_4') {
                         let campTile = { x: 38, y: 38 };
                         new RTSBuilding(this, campTile.x, campTile.y, 'keep', 'enemy', 3, 3, 2000);
@@ -188,6 +240,7 @@
                     }
                 }
                 this.updateObjectiveUI();
+                this.triggerMissionIntro();
             }
             
             generateEnemyBase(cx, cy) {
@@ -1045,6 +1098,10 @@
                         this.tweens?.add({ targets: unit, angle: (unit.flipX?20:-20), yoyo: true, duration: 150 });
                         if(GameState.selectedEntities.includes(unit)) this.updateUIContext(); 
                         
+                        if (target.type === 'tree') SoundSynth.playChop();
+                        else if (target.type === 'gold') SoundSynth.playMine();
+                        else SoundSynth.playHit();
+                        
                         if(unit.inventory.amount >= unit.inventory.max || target.hp <= 0) {
                             this.startDropoffJob(unit);
                         }
@@ -1200,6 +1257,9 @@
 
                 GameState.selectedEntities.forEach(e => { if(e.select) e.select(); });
                 this.updateUIContext();
+                if (GameState.selectedEntities.length > 0) {
+                    this.playSelectionVoice(GameState.selectedEntities[0]);
+                }
             }
 
             setupInputHandling() {
@@ -1364,7 +1424,10 @@
                             let wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
                             let targetCart = isoToCart(wp.x, wp.y);
                             let units = GameState.selectedEntities.filter(e => e.faction === 'player' && (e.type === 'militia' || e.type === 'archer'));
-                            if (units.length > 0) this.assignFormationDestinations(units, targetCart, true);
+                            if (units.length > 0) {
+                                this.assignFormationDestinations(units, targetCart, true);
+                                this.playCommandVoice(units, 'attack');
+                            }
                             GameState.commandMode = null;
                         }
                         return;
@@ -1393,20 +1456,24 @@
                             
                             if (clickedEntity && clickedEntity.faction === 'enemy') {
                                 GameState.selectedEntities.forEach(u => u.commandAttack && u.commandAttack(clickedEntity));
+                                this.playCommandVoice(GameState.selectedEntities, 'attack');
                             } else if (clickedEntity && clickedEntity.faction === 'player' && clickedEntity.isFoundation) {
                                 let reservedTiles = [];
                                 GameState.selectedEntities.forEach(u => {
                                     if(u.type === 'villager') this.startBuildJob(u, clickedEntity, reservedTiles);
                                 });
+                                this.playCommandVoice(GameState.selectedEntities, 'build');
                             } else if (clickedEntity && clickedEntity instanceof ResourceNode) {
                                 let reservedTiles = [];
                                 GameState.selectedEntities.forEach(u => {
                                     if(u.type === 'villager') this.startGatherJob(u, clickedEntity, reservedTiles);
                                 });
+                                this.playCommandVoice(GameState.selectedEntities, 'gather');
                             } else if (clickedEntity && clickedEntity instanceof MapItem) {
                                 GameState.selectedEntities.forEach(u => {
                                     if (u instanceof HeroUnit) this.startCollectItemJob(u, clickedEntity);
                                 });
+                                this.playCommandVoice(GameState.selectedEntities, 'move');
                             } else if (clickedEntity && this.isValidDropoff(clickedEntity, 'tree')) {
                                 GameState.selectedEntities.forEach(u => {
                                     if (u.type === 'villager' && u.inventory.amount > 0 && this.isValidDropoff(clickedEntity, u.inventory.type)) {
@@ -1415,6 +1482,7 @@
                                         // Simple right click keep logic doesn't age up, keep it clean
                                     }
                                 });
+                                this.playCommandVoice(GameState.selectedEntities, 'move');
                             } else {
                                 let wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
                                 let targetCart = isoToCart(wp.x, wp.y);
@@ -1424,6 +1492,9 @@
                                         this.assignFormationDestinations(units, targetCart, false);
                                     } else if (units.length === 1) {
                                         units[0].commandMove(this.calculateAStar(Math.round(units[0].cartX), Math.round(units[0].cartY), targetCart.x, targetCart.y, false));
+                                    }
+                                    if (units.length > 0) {
+                                        this.playCommandVoice(units, 'move');
                                     }
                                 } else {
                                     this.showErrorToast();
@@ -1440,6 +1511,7 @@
 
                 this.input.on('pointermove', (pointer) => {
                     if(GameState.isPaused || GameState.isMenu) return;
+                    this.updateCursor(pointer);
 
                     if(GameState.buildingMode) {
                         let wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -1504,6 +1576,7 @@
                                 GameState.selectedEntities = topmost ? [topmost] : [];
                                 GameState.selectedEntities.forEach(e => { if(e.select) e.select(); });
                                 this.updateUIContext();
+                                if (topmost) this.playSelectionVoice(topmost);
                             }
                         }
                     }
@@ -1610,6 +1683,7 @@
             update(time, delta) {
                 if(GameState.gameOver || GameState.isPaused || GameState.isMenu) return;
                 
+                this.updateDayNightCycle(time, delta);
                 this.updateObjectives(delta);
                 GameState.entities.forEach(e => { if(e.update) e.update(time, delta); });
 
@@ -1621,6 +1695,313 @@
                 
                 this.updateFogOfWar();
                 if(time % 100 < 50) this.drawMinimap();
+            }
+
+            updateDayNightCycle(time, delta) {
+                if (GameState.gameOver || GameState.isPaused || GameState.isMenu) return;
+
+                GameState.dayNightTime += delta / 1000;
+                const cycleDuration = 130; 
+                GameState.dayNightTime %= cycleDuration;
+
+                let t = GameState.dayNightTime;
+                let currentPhase = 'day';
+                let targetAlpha = 0;
+
+                if (t < 60) {
+                    currentPhase = 'day';
+                    targetAlpha = 0;
+                } else if (t < 75) {
+                    currentPhase = 'sunset';
+                    let pct = (t - 60) / 15;
+                    targetAlpha = pct * 0.55;
+                } else if (t < 115) {
+                    currentPhase = 'night';
+                    targetAlpha = 0.55;
+                } else {
+                    currentPhase = 'sunrise';
+                    let pct = (t - 115) / 15;
+                    targetAlpha = 0.55 * (1 - pct);
+                }
+
+                if (currentPhase !== GameState.dayNightCycle) {
+                    GameState.dayNightCycle = currentPhase;
+                    if (currentPhase === 'night') {
+                        VoiceManager.speak("Night has fallen. Beware of bandits in the dark.");
+                        showSysToast("NIGHT HAS FALLEN - Vision reduced");
+                    } else if (currentPhase === 'day') {
+                        VoiceManager.speak("Morning has broken. A new day begins.");
+                        showSysToast("A NEW DAY BEGINS");
+                    }
+                }
+
+                if (this.ambientOverlay) {
+                    this.ambientOverlay.setAlpha(targetAlpha);
+                }
+            }
+
+            updateCursor(pointer) {
+                if (GameState.isPaused || GameState.isMenu || GameState.gameOver) {
+                    document.getElementById('game-container').style.cursor = 'default';
+                    return;
+                }
+
+                let cursorStyle = 'default';
+
+                const CURSORS = {
+                    sword: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M0,2 L2,0 L18,16 L16,18 Z' fill='%23e0e0e0' stroke='%23333' stroke-width='1'/><path d='M13,19 L19,13 L21,15 L15,21 Z' fill='%23ffd700' stroke='%23333' stroke-width='1'/><rect x='17' y='17' width='3' height='10' transform='rotate(-45 17 17)' fill='%238d6e63'/><circle cx='25' cy='25' r='2' fill='%23ffd700'/></svg>\") 0 2, auto",
+                    attack: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><path d='M2,30 L30,2 L28,0 L0,28 Z' fill='%23ff3333' stroke='%23000' stroke-width='1'/><path d='M0,2 L2,0 L30,28 L28,30 Z' fill='%23ff3333' stroke='%23000' stroke-width='1'/></svg>\") 16 16, pointer",
+                    gather: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='14' y='6' width='4' height='24' fill='%238d6e63' transform='rotate(45 16 16)'/><path d='M2,2 L14,10 L12,18 L2,10 Z' fill='%23ffd700' stroke='%23333' stroke-width='1'/></svg>\") 2 2, pointer",
+                    build: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='14' y='6' width='4' height='24' fill='%238d6e63' transform='rotate(45 16 16)'/><rect x='2' y='2' width='12' height='8' fill='%239e9e9e' stroke='%23333' stroke-width='1'/><path d='M14,6 L18,6 L18,12 L14,12 Z' fill='%23757575'/></svg>\") 2 2, pointer"
+                };
+
+                if (GameState.buildingMode) {
+                    cursorStyle = CURSORS.build;
+                } else if (GameState.commandMode === 'attack_move') {
+                    cursorStyle = CURSORS.attack;
+                } else {
+                    let hovered = this.getTopmostEntityUnderPointer(pointer);
+                    if (hovered && !hovered.isDead) {
+                        let isWorkerSelected = GameState.selectedEntities.some(e => e.faction === 'player' && e.type === 'villager');
+                        if (hovered.faction === 'enemy') {
+                            cursorStyle = CURSORS.attack;
+                        } else if (hovered instanceof ResourceNode && isWorkerSelected) {
+                            cursorStyle = CURSORS.gather;
+                        } else if (hovered.faction === 'player' && hovered.isFoundation && isWorkerSelected) {
+                            cursorStyle = CURSORS.build;
+                        } else {
+                            cursorStyle = CURSORS.sword;
+                        }
+                    } else {
+                        cursorStyle = CURSORS.sword;
+                    }
+                }
+
+                document.getElementById('game-container').style.cursor = cursorStyle;
+            }
+
+            playSelectionVoice(entity) {
+                if (!VoiceManager.enabled || !window.speechSynthesis) return;
+
+                if (!this.lastVoiceTime) this.lastVoiceTime = 0;
+                let now = this.time.now;
+                if (now < this.lastVoiceTime + 2500) return;
+
+                let phrase = "";
+                if (entity.faction === 'player') {
+                    if (entity.type === 'hero') {
+                        let lines = ["For the Duchy!", "Lead the way.", "My blade is ready.", "What is your command?"];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    } else if (entity.type === 'villager') {
+                        let lines = ["Ready to work.", "Yes, lord?", "Yes?", "What is it?"];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    } else if (entity.type === 'militia') {
+                        let lines = ["To battle!", "At your service.", "Yes, sir?", "Orders?"];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    } else if (entity.type === 'archer') {
+                        let lines = ["I'm ready.", "Locked and loaded.", "Target acquired.", "Yes?"];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    }
+                }
+
+                if (phrase) {
+                    this.lastVoiceTime = now;
+                    VoiceManager.speak(phrase);
+                }
+            }
+
+            playCommandVoice(entities, type) {
+                if (!VoiceManager.enabled || !window.speechSynthesis) return;
+
+                if (!this.lastVoiceTime) this.lastVoiceTime = 0;
+                let now = this.time.now;
+                if (now < this.lastVoiceTime + 2500) return;
+
+                let hasHero = entities.some(e => e.type === 'hero');
+                let hasMilitary = entities.some(e => e.type === 'militia' || e.type === 'archer');
+                let hasVillager = entities.some(e => e.type === 'villager');
+
+                let phrase = "";
+                if (type === 'attack') {
+                    if (hasHero) phrase = "They shall fall!";
+                    else if (hasMilitary) phrase = "Attack!";
+                    else if (hasVillager) phrase = "For the Duchy!";
+                } else if (type === 'gather') {
+                    phrase = "Right away.";
+                } else if (type === 'build') {
+                    phrase = "On it.";
+                } else if (type === 'move') {
+                    if (hasHero) {
+                        let lines = ["Understood.", "Of course.", "I will lead the way."];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    } else if (hasMilitary) {
+                        let lines = ["Moving out.", "Understood.", "Yes, sir."];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    } else if (hasVillager) {
+                        let lines = ["Off I go.", "Right away.", "Yes, lord."];
+                        phrase = lines[Math.floor(Math.random() * lines.length)];
+                    }
+                }
+
+                if (phrase) {
+                    this.lastVoiceTime = now;
+                    VoiceManager.speak(phrase);
+                }
+            }
+
+            showDialogueSequence(sequence, onCompleteCallback) {
+                this.currentDialogueSequence = sequence;
+                this.currentDialogueIndex = 0;
+                this.dialogueCompleteCallback = onCompleteCallback;
+                this.isDialogueActive = true;
+                
+                document.getElementById('ui-layer').style.display = 'none';
+                document.getElementById('dialogue-panel').style.display = 'block';
+                
+                document.getElementById('cinematic-top-bar').style.height = '12vh';
+                document.getElementById('cinematic-bottom-bar').style.height = '12vh';
+                
+                GameState.isPaused = true;
+                
+                this.renderDialogueStep();
+            }
+
+            renderDialogueStep() {
+                if (!this.isDialogueActive || !this.currentDialogueSequence) return;
+                
+                if (this.currentDialogueIndex >= this.currentDialogueSequence.length) {
+                    this.endDialogueSequence();
+                    return;
+                }
+                
+                let step = this.currentDialogueSequence[this.currentDialogueIndex];
+                
+                document.getElementById('dialogue-portrait').src = CharacterPortraits[step.portrait] || "";
+                document.getElementById('dialogue-speaker').innerText = step.speaker;
+                
+                let textEl = document.getElementById('dialogue-text');
+                textEl.innerText = "";
+                let charIndex = 0;
+                
+                if (this.dialogueTypewriterInterval) clearInterval(this.dialogueTypewriterInterval);
+                
+                this.dialogueTypewriterInterval = setInterval(() => {
+                    if (charIndex < step.text.length) {
+                        textEl.innerText += step.text[charIndex];
+                        charIndex++;
+                    } else {
+                        clearInterval(this.dialogueTypewriterInterval);
+                    }
+                }, 25);
+                
+                if (VoiceManager.enabled && step.text) {
+                    VoiceManager.speak(step.text);
+                }
+            }
+
+            advanceDialogue() {
+                if (!this.isDialogueActive) return;
+                
+                let step = this.currentDialogueSequence[this.currentDialogueIndex];
+                let textEl = document.getElementById('dialogue-text');
+                
+                if (textEl.innerText.length < step.text.length) {
+                    if (this.dialogueTypewriterInterval) clearInterval(this.dialogueTypewriterInterval);
+                    textEl.innerText = step.text;
+                    return;
+                }
+                
+                this.currentDialogueIndex++;
+                this.renderDialogueStep();
+            }
+
+            endDialogueSequence() {
+                this.isDialogueActive = false;
+                if (this.dialogueTypewriterInterval) clearInterval(this.dialogueTypewriterInterval);
+                
+                document.getElementById('dialogue-panel').style.display = 'none';
+                
+                document.getElementById('cinematic-top-bar').style.height = '0vh';
+                document.getElementById('cinematic-bottom-bar').style.height = '0vh';
+                
+                GameState.isPaused = false;
+                document.getElementById('ui-layer').style.display = 'flex';
+                
+                if (this.dialogueCompleteCallback) {
+                    let cb = this.dialogueCompleteCallback;
+                    this.dialogueCompleteCallback = null;
+                    cb();
+                }
+            }
+
+            panCameraToTile(cartX, cartY, duration = 1500, zoomTarget = 1.0, callback) {
+                let iso = cartToIso(cartX, cartY);
+                this.cameras.main.pan(iso.x, iso.y, duration, 'Quad.easeInOut', false, (cam, progress) => {
+                    if (progress === 1 && callback) {
+                        callback();
+                    }
+                });
+                this.cameras.main.zoomTo(zoomTarget, duration, 'Quad.easeInOut');
+            }
+
+            triggerMissionIntro() {
+                if (GameState.currentMode.id !== 'adventure') return;
+                
+                if (GameState.currentMission === 'mission_1') {
+                    let peasant = GameState.entities.find(e => e.faction === 'player' && e.type === 'villager');
+                    let px = peasant ? peasant.cartX : GRID_SIZE/2 - 2;
+                    let py = peasant ? peasant.cartY : GRID_SIZE/2 + 4;
+                    
+                    this.panCameraToTile(px, py, 1200, 1.25, () => {
+                        this.showDialogueSequence([
+                            { speaker: "Old Peasant", portrait: "peasant", text: "Sir Ivan! Ang mga bandido ay lumusob sa ating hilagang sakahan! Nangangailangan kami ng tulong!" },
+                            { speaker: "Sir Ivan", portrait: "hero", text: "Huwag mabahala, peasant! Umatras kayo sa Keep. Militia, ihanda ang inyong mga sandata!" }
+                        ], () => {
+                            let keep = GameState.entities.find(e => e.faction === 'player' && e.type === 'keep' && !e.isDead);
+                            let kx = keep ? keep.cartX : GRID_SIZE/2;
+                            let ky = keep ? keep.cartY : GRID_SIZE/2;
+                            this.panCameraToTile(kx, ky, 1000, 1.0);
+                        });
+                    });
+                } 
+                else if (GameState.currentMission === 'mission_2') {
+                    let barracks = GameState.entities.find(e => e.faction === 'player' && e.type === 'barracks');
+                    let bx = barracks ? barracks.cartX : GRID_SIZE/2 - 4;
+                    let by = barracks ? barracks.cartY : GRID_SIZE/2 + 4;
+                    
+                    this.panCameraToTile(bx, by, 1200, 1.25, () => {
+                        this.showDialogueSequence([
+                            { speaker: "Advisor Eldrin", portrait: "advisor", text: "Sir Ivan, kailangan natin ng Barracks para makapagsanay ng hukbo. May ulat na ang Warlord mismo ay paparating!" },
+                            { speaker: "Sir Ivan", portrait: "hero", text: "Ihanda ang mga depensa. Magsanay ng sapat na Militia at Archers para sa digmaan." }
+                        ], () => {
+                            let keep = GameState.entities.find(e => e.faction === 'player' && e.type === 'keep' && !e.isDead);
+                            this.panCameraToTile(keep ? keep.cartX : GRID_SIZE/2, keep ? keep.cartY : GRID_SIZE/2, 1000, 1.0);
+                        });
+                    });
+                }
+                else if (GameState.currentMission === 'mission_3') {
+                    this.panCameraToTile(10, 15, 1500, 1.25, () => {
+                        this.showDialogueSequence([
+                            { speaker: "Advisor Eldrin", portrait: "advisor", text: "Ang outpost na ito ay winasak ng mga bandido. Kung maitatayo natin muli ang Keep dito, mababawi natin ang mga minahan ng ginto." },
+                            { speaker: "Sir Ivan", portrait: "hero", text: "Hatiin ang ating pwersa. Ipagtanggol ang mga manggagawa habang nililinis natin ang kagubatan." }
+                        ], () => {
+                            let keep = GameState.entities.find(e => e.faction === 'player' && e.type === 'keep' && !e.isDead);
+                            this.panCameraToTile(keep ? keep.cartX : GRID_SIZE/2, keep ? keep.cartY : GRID_SIZE/2, 1000, 1.0);
+                        });
+                    });
+                }
+                else if (GameState.currentMission === 'mission_4') {
+                    this.panCameraToTile(38, 38, 1500, 1.25, () => {
+                        this.showDialogueSequence([
+                            { speaker: "Sir Ivan", portrait: "hero", text: "Nariyan ang kuta ng Warlord. Napapalibutan ito ng matatayog na tore." },
+                            { speaker: "Advisor Eldrin", portrait: "advisor", text: "Kailangan natin ng Blacksmith para mapatibay ang baluti ng ating mga kawal, at gamitin ang Siege Rams para basagin ang kanilang mga pader." },
+                            { speaker: "Sir Ivan", portrait: "hero", text: "Para sa kaharian! Sugod!" }
+                        ], () => {
+                            let keep = GameState.entities.find(e => e.faction === 'player' && e.type === 'keep' && !e.isDead);
+                            this.panCameraToTile(keep ? keep.cartX : GRID_SIZE/2, keep ? keep.cartY : GRID_SIZE/2, 1000, 1.0);
+                        });
+                    });
+                }
             }
 
             updateUIContext() {
@@ -1901,6 +2282,10 @@
                             else if (ent.type === 'tower') visionRange = 9;
                             else if (ent.type === 'archer') visionRange = 8;
                             else if (ent.type === 'house' || ent.type === 'barracks') visionRange = 7;
+
+                            if (GameState.dayNightCycle === 'night') {
+                                visionRange = Math.max(3, Math.round(visionRange * 0.8));
+                            }
 
                             let cx = Math.round(ent.cartX);
                             let cy = Math.round(ent.cartY);

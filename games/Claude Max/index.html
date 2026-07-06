@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ashfall: Siege of the Ember Crown</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Loading -->
+  <div id="loading" class="overlay">
+    <div class="load-box">
+      <div class="load-title">ASHFALL</div>
+      <div class="load-sub">Siege of the Ember Crown</div>
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <div id="load-text" class="load-text">Forging the realm…</div>
+    </div>
+  </div>
+
+  <!-- Result overlay (win/lose) -->
+  <div id="result" class="overlay hidden">
+    <div class="load-box">
+      <div id="result-title" class="load-title">VICTORY</div>
+      <div id="result-sub" class="load-sub"></div>
+      <button id="result-btn" class="cmd-btn big" onclick="location.reload()">Play Again</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="brand">ASHFALL <span class="phase">· Duchy of Ashfall</span></div>
+      <div class="resbar">
+        <span class="res" title="Food"><img src="assets/icons/food.png" class="ricon"><b id="res-food">200</b></span>
+        <span class="res" title="Wood"><img src="assets/icons/wood.png" class="ricon"><b id="res-wood">200</b></span>
+        <span class="res" title="Gold"><img src="assets/icons/gold.png" class="ricon"><b id="res-gold">100</b></span>
+        <span class="res sep" title="Population"><span class="glyph">👥</span><b id="res-pop">0/10</b></span>
+        <span class="res" title="Age"><span class="glyph">⌛</span><b id="res-age">Dark Age</b></span>
+      </div>
+      <button class="cmd-btn mini" id="sound-btn" title="Toggle sound">🔊</button>
+    </div>
+
+    <div id="selbox"></div>
+    <div id="toast"></div>
+
+    <div id="minimap-panel" class="hud-panel">
+      <canvas id="minimap" width="176" height="176"></canvas>
+    </div>
+
+    <div id="hero-panel" class="hud-panel hidden">
+      <div class="hero-head">⚜ <b id="hero-name">Marshal</b> <span id="hero-lvl">Lv 1</span></div>
+      <div class="hbar"><div id="hero-hp"></div></div>
+      <div class="hbar mana"><div id="hero-mana"></div></div>
+      <div class="hbar xp"><div id="hero-xp"></div></div>
+    </div>
+
+    <div id="bottombar">
+      <div class="hud-panel selpanel">
+        <div id="sel-title">Duchy of Ashfall</div>
+        <div id="sel-desc">Select a villager and right-click a tree, bush, or gold to gather.</div>
+        <div id="sel-extra"></div>
+      </div>
+      <div class="hud-panel cmdpanel">
+        <div class="cmd-title">COMMANDS</div>
+        <div id="cmd-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/rng.js"></script>
+  <script src="js/iso.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

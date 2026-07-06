@@ -7,7 +7,6 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.60.0/phaser.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
-    <style>
         body, html { margin: 0; padding: 0; overflow: hidden; background-color: #000; font-family: 'Cinzel', serif; user-select: none; }
         #game-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
         
@@ -16,50 +15,119 @@
         .pointer-events-none { pointer-events: none; }
         
         #top-bar {
-            background: linear-gradient(to bottom, #3b2f2f, #1a1616);
+            background: linear-gradient(to bottom, rgba(59, 47, 47, 0.95), rgba(26, 22, 22, 0.95));
             border-bottom: 2px solid #b8860b;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.8), inset 0 -1px 0 rgba(255,255,255,0.05);
+            backdrop-filter: blur(5px);
             font-family: 'Cormorant Garamond', serif;
         }
         
         .hud-panel {
-            background: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="%232c1e16"/><path d="M0 0h100v100H0z" fill="url(%23noise)" opacity="0.1"/><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter></svg>');
-            border: 4px solid #4a3b2c; border-style: ridge; box-shadow: inset 0 0 20px rgba(0,0,0,0.8), 0 0 15px rgba(0,0,0,0.7);
+            background: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="%232c1e16" opacity="0.95"/><path d="M0 0h100v100H0z" fill="url(%23noise)" opacity="0.12"/><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter></svg>');
+            border: 4px solid #4a3b2c; border-style: ridge; 
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.9), 0 4px 15px rgba(0,0,0,0.8);
+            backdrop-filter: blur(6px);
         }
         
         .minimap-border { border: 3px solid #b8860b; background: #000; position: relative; }
 
         .action-btn {
-            background: linear-gradient(to bottom, #4a3b2c, #2c1e16); border: 2px solid #8b6508; color: #ebd59b;
-            transition: all 0.1s; text-shadow: 1px 1px 2px #000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+            background: linear-gradient(to bottom, #8b6508 0%, #4a3b2c 60%, #1a110c 100%);
+            border: 2px solid #ffd700;
+            color: #ebd59b;
+            border-radius: 4px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15);
+            text-shadow: 2px 2px 4px #000;
+            transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+            font-family: 'Cinzel', serif;
+            font-weight: bold;
+            letter-spacing: 1px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
         }
-        .action-btn:hover { background: linear-gradient(to bottom, #5c4a38, #3e2b20); border-color: #ffd700; cursor: pointer; box-shadow: 0 0 8px rgba(255,215,0,0.5); }
-        .action-btn:active { transform: scale(0.95); background: #1a110c; }
+        .action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(255,215,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+            border-color: #ffffff;
+            color: #ffffff;
+            cursor: pointer;
+        }
+        .action-btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.7);
+        }
         .action-btn:disabled { filter: grayscale(100%); cursor: not-allowed; opacity: 0.4; pointer-events: none; }
         
         #selection-box { position: absolute; border: 1px solid #00ff00; background-color: rgba(0, 255, 0, 0.15); pointer-events: none; display: none; z-index: 5; box-shadow: 0 0 4px #00ff00 inset;}
 
-        /* Menu Overlays */
+        /* Menu Overlays (Glassmorphic) */
         .full-overlay {
             position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
-            background: rgba(0,0,0,0.85); z-index: 50; display: flex;
+            background: radial-gradient(circle, rgba(26,17,12,0.96) 0%, rgba(10,5,3,0.99) 100%);
+            backdrop-filter: blur(12px);
+            z-index: 50; display: flex;
             flex-direction: column; justify-content: center; align-items: center; pointer-events: auto;
         }
         .menu-box {
-            display: flex; flex-direction: column; align-items: center; padding: 40px; min-width: 400px;
+            background: linear-gradient(135deg, rgba(44,30,22,0.95) 0%, rgba(26,17,12,0.98) 100%);
+            border: 4px solid #b8860b; border-style: ridge;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.9), 0 10px 30px rgba(0,0,0,0.8), 0 0 25px rgba(184,134,11,0.2);
+            border-radius: 8px;
+            padding: 40px;
+            display: flex; flex-direction: column; align-items: center; min-width: 400px;
         }
-        .overlay-title { font-size: 3rem; color: #ffd700; text-shadow: 2px 2px 10px #000; margin-bottom: 30px; text-transform: uppercase; letter-spacing: 5px; text-align: center;}
+        .overlay-title {
+            font-size: 3.5rem; color: #ffd700;
+            text-shadow: 0 0 10px rgba(255,215,0,0.5), 3px 3px 6px #000;
+            margin-bottom: 30px; text-transform: uppercase; letter-spacing: 6px; text-align: center;
+            font-family: 'Cinzel', serif;
+            font-weight: 700;
+        }
+        
+        /* Embers background styling */
+        .ember-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .ember {
+            position: absolute;
+            width: 5px; height: 5px;
+            background: #ff5722;
+            border-radius: 50%;
+            box-shadow: 0 0 8px 2px #ff9800;
+            opacity: 0;
+            animation: ember-float 8s infinite linear;
+        }
+        @keyframes ember-float {
+            0% { transform: translateY(105vh) translateX(0) scale(0.8); opacity: 0; }
+            10% { opacity: 0.8; }
+            90% { opacity: 0.8; }
+            100% { transform: translateY(-5vh) translateX(80px) scale(0.2); opacity: 0; }
+        }
         
         .menu-btn { width: 100%; padding: 15px; margin-bottom: 15px; font-size: 1.5rem; font-weight: bold; border-radius: 4px; }
         
         /* Slots & Maps */
         .card-container { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; max-width: 1000px;}
+        
         .map-card, .slot-card {
-            background: rgba(44, 30, 22, 0.9); border: 2px solid #8b6508; border-radius: 8px;
+            background: linear-gradient(135deg, rgba(44, 30, 22, 0.95) 0%, rgba(26, 17, 12, 0.98) 100%);
+            border: 2px solid #8b6508;
+            border-radius: 8px;
             padding: 20px; width: 280px; display: flex; flex-direction: column;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.8); text-align: center;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.6);
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+            text-align: center;
         }
-        .map-card:hover { border-color: #ffd700; background: rgba(60, 40, 30, 0.9); }
+        .map-card:hover {
+            transform: translateY(-5px) scale(1.02);
+            border-color: #ffd700;
+            box-shadow: 0 10px 20px rgba(255, 215, 0, 0.2), inset 0 0 20px rgba(0,0,0,0.5);
+            background: linear-gradient(135deg, rgba(54, 40, 32, 0.95) 0%, rgba(36, 27, 22, 0.98) 100%);
+        }
+        
         .slot-card { width: 100%; max-width: 650px; flex-direction: row; justify-content: space-between; align-items: center; text-align: left;}
         .slot-info { flex-grow: 1; padding-right: 20px; }
         .slot-actions { display: flex; gap: 8px; flex-direction: column; width: 140px;}
@@ -310,7 +378,28 @@
         </div>
     </div>
 
+    <!-- CINEMATIC LETTERBOX BARS -->
+    <div id="cinematic-top-bar" style="position: absolute; top: 0; left: 0; width: 100vw; height: 0vh; background: #000; z-index: 40; transition: height 0.6s ease; pointer-events: auto;"></div>
+    <div id="cinematic-bottom-bar" style="position: absolute; bottom: 0; left: 0; width: 100vw; height: 0vh; background: #000; z-index: 40; transition: height 0.6s ease; pointer-events: auto;"></div>
+
+    <!-- DIALOGUE PANEL -->
+    <div id="dialogue-panel" class="interactive-ui" style="display: none; position: absolute; bottom: 10vh; left: 50%; transform: translateX(-50%); z-index: 45; width: 90%; max-width: 800px; pointer-events: auto;">
+        <div class="hud-panel p-4 flex gap-4 items-center" style="min-height: 120px; border-radius: 4px;">
+            <img id="dialogue-portrait" src="" style="width: 80px; height: 80px; border: 2px solid #b8860b; border-radius: 6px; background: #000; flex-shrink: 0;" />
+            <div class="flex-grow text-left">
+                <div id="dialogue-speaker" class="text-yellow-500 font-bold text-lg tracking-wider mb-1 uppercase font-serif">SIR IVAN</div>
+                <div id="dialogue-text" class="text-white text-base font-serif italic" style="font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; line-height: 1.4;">"Dialogue goes here."</div>
+            </div>
+            <div class="text-yellow-600 text-xs font-bold animate-pulse flex flex-col items-center cursor-pointer select-none border-l border-yellow-800 pl-4" onclick="window.gameInstance.advanceDialogue()" style="width: 80px; flex-shrink: 0;">
+                <span>Click to</span>
+                <span>Continue</span>
+                <span class="text-lg mt-1">▶</span>
+            </div>
+        </div>
+    </div>
+
     <script src="js/config.js"></script>
+    <script src="js/portraits.js"></script>
     <script src="js/ui.js"></script>
     <script src="js/entities.js"></script>
     <script src="js/scenes.js"></script>
@@ -318,6 +407,33 @@
         const config = { type: Phaser.AUTO, parent: 'game-container', width: window.innerWidth, height: window.innerHeight, scene: [BootScene, MainGame], pixelArt: true, backgroundColor: '#000000', disableContextMenu: true };
         const game = new Phaser.Game(config);
         window.addEventListener('resize', () => { game.scale.resize(window.innerWidth, window.innerHeight); });
+
+        // Dynamic embers particle generator in menus for extra polish
+        document.addEventListener('DOMContentLoaded', () => {
+            const overlays = document.querySelectorAll('.full-overlay');
+            overlays.forEach(overlay => {
+                const ec = document.createElement('div');
+                ec.className = 'ember-container';
+                for (let i = 0; i < 22; i++) {
+                    const ember = document.createElement('div');
+                    ember.className = 'ember';
+                    ember.style.left = Math.random() * 100 + 'vw';
+                    ember.style.animationDelay = Math.random() * 8 + 's';
+                    ember.style.animationDuration = (5 + Math.random() * 5) + 's';
+                    ec.appendChild(ember);
+                }
+                overlay.appendChild(ec);
+            });
+
+            // Global UI button click sound trigger
+            document.body.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON' || e.target.classList.contains('action-btn') || e.target.closest('button')) {
+                    if (typeof SoundSynth !== 'undefined' && SoundSynth.playClick) {
+                        SoundSynth.playClick();
+                    }
+                }
+            });
+        });
     </script>
 </body>
 </html>

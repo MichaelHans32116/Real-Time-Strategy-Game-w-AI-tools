@@ -143,7 +143,7 @@
       label: 'Campaign',
       startLabel: 'Start Game',
       chip: 'Story',
-      briefing: 'Story chapters and set-piece battles.',
+      briefing: 'Story chapters and set-piece fights.',
       pacing: 'Story',
       plan: 'Chapter route',
       map: 'Large field',
@@ -185,7 +185,7 @@
       label: 'Custom',
       startLabel: 'Start Game',
       chip: 'Manual',
-      briefing: 'Choose your kingdom and rules.',
+      briefing: 'Pick kingdom and rules.',
       pacing: 'Player',
       plan: 'Your own rules',
       map: 'Selectable',
@@ -222,10 +222,10 @@
   };
 
   const UNIT_DEFS = {
-    villager: { label: 'Villager', hp: 78, attack: 5, range: .92, speed: 2.15, cost: { food: 50 }, pop: 1, class: 'worker', trainFrom: 'keep' },
-    spearman: { label: 'Spearman', hp: 125, attack: 16, range: 1.08, speed: 2.05, cost: { food: 60, gold: 30 }, pop: 1, class: 'pikeman', trainFrom: 'barracks' },
-    archer: { label: 'Archer', hp: 82, attack: 14, range: 5.4, speed: 2.05, cost: { wood: 35, gold: 45 }, pop: 1, class: 'archer', trainFrom: 'barracks' },
-    knight: { label: 'Knight', hp: 180, attack: 22, range: 1.12, speed: 2.45, cost: { food: 90, gold: 75 }, pop: 2, class: 'cavalry', trainFrom: 'barracks', age: 2 },
+    villager: { label: 'Villager', hp: 78, attack: 5, range: .92, speed: 2.15, cost: { food: 50 }, pop: 1, class: 'worker', trainFrom: 'keep', trainTime: 11 },
+    spearman: { label: 'Spearman', hp: 125, attack: 16, range: 1.08, speed: 2.05, cost: { food: 60, gold: 30 }, pop: 1, class: 'pikeman', trainFrom: 'barracks', trainTime: 14 },
+    archer: { label: 'Archer', hp: 82, attack: 14, range: 5.4, speed: 2.05, cost: { wood: 35, gold: 45 }, pop: 1, class: 'archer', trainFrom: 'barracks', trainTime: 15 },
+    knight: { label: 'Knight', hp: 180, attack: 22, range: 1.12, speed: 2.45, cost: { food: 90, gold: 75 }, pop: 2, class: 'cavalry', trainFrom: 'barracks', age: 2, trainTime: 19 },
     raider: { label: 'Raider', hp: 110, attack: 13, range: 1.05, speed: 1.90, pop: 1, class: 'cavalry' },
     marauder: { label: 'Marauder', hp: 155, attack: 17, range: 1.05, speed: 1.72, pop: 1, class: 'infantry' },
     enemyArcher: { label: 'Skirmisher', hp: 90, attack: 13, range: 4.9, speed: 1.85, pop: 1, class: 'archer' },
@@ -270,6 +270,10 @@
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
     return `${m}:${String(s).padStart(2, '0')}`;
+  }
+  function formatPoint(point) {
+    if (!point) return 'unset';
+    return `${Math.round(point.x)}, ${Math.round(point.y)}`;
   }
   function costText(cost) {
     if (!cost) return 'Max';
@@ -661,10 +665,13 @@
       this.target = null;
       this.resourceTarget = null;
       this.pathGoal = null;
+      this.attackMoveGoal = null;
       this.gatherAfterDeposit = null;
       this.carry = 0;
       this.carryType = null;
       this.carryMax = this.type === 'villager' ? this.game.getVillagerCarryMax() : 0;
+      this.commandQueue = [];
+      this.stance = team === 'player' ? 'defensive' : 'aggressive';
       this.workTimer = 0;
       this.attackTimer = rand(0, .25);
       this.flash = 0;
@@ -699,16 +706,94 @@
       return a;
     }
 
+    hasActiveOrder() {
+      return this.fsm.currentName !== 'idle' || !!this.pathGoal || !!this.target || !!this.resourceTarget || !!this.attackMoveGoal || this.commandQueue.length > 0;
+    }
+
+    executeOrder(order) {
+      if (!order) return false;
+      if (order.type === 'move') {
+        this.target = null;
+        this.resourceTarget = null;
+        this.attackMoveGoal = null;
+        this.gatherAfterDeposit = null;
+        this.pathGoal = { x: order.x, y: order.y };
+        this.fsm.set('moving');
+        return true;
+      }
+      if (order.type === 'gather') {
+        if (this.type !== 'villager') return false;
+        const node = order.node;
+        if (!node || node.dead || node.amount <= 0) return false;
+        this.target = null;
+        this.resourceTarget = node;
+        this.attackMoveGoal = null;
+        this.gatherAfterDeposit = node;
+        this.pathGoal = { x: node.x, y: node.y };
+        this.fsm.set('walkingToResource');
+        return true;
+      }
+      if (order.type === 'attack') {
+        const target = order.target;
+        if (!target || target.dead || target.team === this.team) return false;
+        this.resourceTarget = null;
+        this.attackMoveGoal = null;
+        this.target = target;
+        this.fsm.set('attacking');
+        return true;
+      }
+      if (order.type === 'attackMove') {
+        this.target = null;
+        this.resourceTarget = null;
+        this.gatherAfterDeposit = null;
+        this.attackMoveGoal = { x: order.x, y: order.y };
+        this.pathGoal = { x: order.x, y: order.y };
+        this.fsm.set('attackMoving');
+        return true;
+      }
+      return false;
+    }
+
+    advanceQueuedOrder() {
+      while (this.commandQueue.length) {
+        const next = this.commandQueue.shift();
+        if (this.executeOrder(next)) return true;
+      }
+      this.target = null;
+      this.resourceTarget = null;
+      this.gatherAfterDeposit = null;
+      this.pathGoal = null;
+      this.attackMoveGoal = null;
+      this.fsm.set('idle');
+      return false;
+    }
+
+    queueOrder(order, append = false) {
+      if (append && this.hasActiveOrder()) {
+        this.commandQueue.push(order);
+        return true;
+      }
+      if (!append) this.commandQueue = [];
+      return this.executeOrder(order);
+    }
+
     createStates() {
       return {
         idle: {
           onEnter: u => { u.vx = 0; u.vy = 0; },
           onUpdate: (u) => {
             if (u.team === 'enemy') {
+              if (u.attackMoveGoal) return u.fsm.set('raiding');
               const t = u.game.findNearestPlayerTarget(u);
-              if (t) u.commandAttack(t);
-            } else if (u.def.class !== 'worker') {
-              const e = u.game.findNearestEnemy(u, u.range + 1.2);
+              if (t) {
+                u.target = t;
+                u.fsm.set('attacking');
+              }
+            } else if (u.commandQueue.length) {
+              u.advanceQueuedOrder();
+            } else if (u.def.class !== 'worker' && u.stance !== 'hold') {
+              const range = u.stance === 'aggressive' ? u.range + 2.4 : u.range + 1.05;
+              const e = u.game.findNearestEnemy(u, range);
               if (e) u.commandAttack(e);
             }
           },
@@ -719,14 +804,71 @@
             u.followFlow(dt, u.pathGoal);
             if (Math.hypot(u.x - u.pathGoal.x, u.y - u.pathGoal.y) < 0.28) {
               u.pathGoal = null;
-              u.fsm.set('idle');
+              u.advanceQueuedOrder();
+            }
+          },
+          onExit: u => { u.vx = 0; u.vy = 0; },
+        },
+        attackMoving: {
+          onUpdate: (u, dt) => {
+            if (!u.attackMoveGoal) return u.advanceQueuedOrder();
+            const range = u.stance === 'aggressive' ? u.range + 2.8 : u.range + 1.6;
+            const enemy = u.game.findNearestEnemy(u, range);
+            if (enemy) {
+              u.target = enemy;
+              u.fsm.set('attacking');
+              return;
+            }
+            u.followFlow(dt, u.attackMoveGoal);
+            if (Math.hypot(u.x - u.attackMoveGoal.x, u.y - u.attackMoveGoal.y) < 0.28) {
+              u.attackMoveGoal = null;
+              u.pathGoal = null;
+              u.advanceQueuedOrder();
+            }
+          },
+          onExit: u => { u.vx = 0; u.vy = 0; },
+        },
+        raiding: {
+          onUpdate: (u, dt) => {
+            if (!u.attackMoveGoal) {
+              const keep = u.game.findKeep();
+              const anchor = keep ? keep.center() : { x: GRID_W / 2, y: GRID_H / 2 };
+              u.attackMoveGoal = {
+                x: anchor.x + rand(-1.6, 1.6),
+                y: anchor.y + rand(-1.6, 1.6),
+              };
+            }
+            const target = u.game.findNearestPlayerTarget(u, { range: u.def.class === 'siege' ? u.range + 4.2 : u.range + 2.4 });
+            if (target) {
+              u.target = target;
+              u.fsm.set('attacking');
+              return;
+            }
+            u.followFlow(dt, u.attackMoveGoal);
+            if (Math.hypot(u.x - u.attackMoveGoal.x, u.y - u.attackMoveGoal.y) < 0.35) {
+              const keep = u.game.findKeep();
+              const anchor = keep ? keep.center() : { x: GRID_W / 2, y: GRID_H / 2 };
+              u.attackMoveGoal = {
+                x: anchor.x + rand(-2.4, 2.4),
+                y: anchor.y + rand(-2.4, 2.4),
+              };
             }
           },
           onExit: u => { u.vx = 0; u.vy = 0; },
         },
         walkingToResource: {
           onUpdate: (u, dt) => {
-            if (u.type !== 'villager' || !u.resourceTarget || u.resourceTarget.amount <= 0) return u.fsm.set('idle');
+            if (u.type !== 'villager' || !u.resourceTarget || u.resourceTarget.amount <= 0) {
+              if (u.carry > 0) {
+                const dropoff = u.game.findNearestDropoff(u);
+                if (dropoff) {
+                  u.pathGoal = { x: dropoff.x + dropoff.def.w / 2, y: dropoff.y + dropoff.def.h / 2 };
+                  u.fsm.set('returningToBase');
+                  return;
+                }
+              }
+              return u.advanceQueuedOrder();
+            }
             u.followFlow(dt, u.resourceTarget);
             if (Math.hypot(u.x - u.resourceTarget.x, u.y - u.resourceTarget.y) < 1.05) u.fsm.set('gathering');
           },
@@ -734,7 +876,17 @@
         gathering: {
           onEnter: u => { u.workTimer = 0; },
           onUpdate: (u, dt) => {
-            if (!u.resourceTarget || u.resourceTarget.amount <= 0) return u.fsm.set('idle');
+            if (!u.resourceTarget || u.resourceTarget.amount <= 0) {
+              if (u.carry > 0) {
+                const dropoff = u.game.findNearestDropoff(u);
+                if (dropoff) {
+                  u.pathGoal = { x: dropoff.x + dropoff.def.w / 2, y: dropoff.y + dropoff.def.h / 2 };
+                  u.fsm.set('returningToBase');
+                  return;
+                }
+              }
+              return u.advanceQueuedOrder();
+            }
             u.workTimer += dt;
             if (u.workTimer >= .42) {
               u.workTimer = 0;
@@ -777,12 +929,19 @@
             const next = u.gatherAfterDeposit;
             u.gatherAfterDeposit = null;
             if (next && next.amount > 0) u.commandGather(next);
+            else if (u.commandQueue.length) u.advanceQueuedOrder();
             else u.fsm.set('idle');
           },
         },
         attacking: {
           onUpdate: (u, dt) => {
-            if (!u.target || u.target.dead || u.target.hp <= 0) return u.fsm.set('idle');
+            if (!u.target || u.target.dead || u.target.hp <= 0) {
+              if (u.attackMoveGoal) {
+                u.target = null;
+                return u.team === 'enemy' ? u.fsm.set('raiding') : u.fsm.set('attackMoving');
+              }
+              return u.advanceQueuedOrder();
+            }
             const tx = u.target.x + (u.target.def ? u.target.def.w / 2 : 0);
             const ty = u.target.y + (u.target.def ? u.target.def.h / 2 : 0);
             const d = Math.hypot(u.x - tx, u.y - ty);
@@ -819,26 +978,19 @@
       };
     }
 
-    commandMove(x, y) {
-      this.target = null;
-      this.resourceTarget = null;
-      this.gatherAfterDeposit = null;
-      this.pathGoal = { x, y };
-      this.fsm.set('moving');
+    commandMove(x, y, append = false) {
+      return this.queueOrder({ type: 'move', x, y }, append);
     }
-    commandGather(node) {
-      if (this.type !== 'villager') return;
-      this.target = null;
-      this.resourceTarget = node;
-      this.gatherAfterDeposit = node;
-      this.pathGoal = { x: node.x, y: node.y };
-      this.fsm.set('walkingToResource');
+    commandGather(node, append = false) {
+      if (this.type !== 'villager') return false;
+      return this.queueOrder({ type: 'gather', node }, append);
     }
-    commandAttack(target) {
-      if (!target || target.team === this.team) return;
-      this.resourceTarget = null;
-      this.target = target;
-      this.fsm.set('attacking');
+    commandAttack(target, append = false) {
+      if (!target || target.team === this.team) return false;
+      return this.queueOrder({ type: 'attack', target }, append);
+    }
+    commandAttackMove(x, y, append = false) {
+      return this.queueOrder({ type: 'attackMove', x, y }, append);
     }
 
     followFlow(dt, goal, speedMultiplier = 1) {
@@ -944,11 +1096,16 @@
       if (this.selected) {
         ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
         ctx.fillText(this.label, 0, -49);
+        if (this.commandQueue.length) {
+          ctx.fillStyle = '#fde68a';
+          ctx.font = '9px sans-serif';
+          ctx.fillText(`Q${this.commandQueue.length}`, 0, -59);
+        }
       }
       ctx.restore();
     }
     serialize() {
-      return { type: this.type, team: this.team, x: this.x, y: this.y, hp: this.hp, carry: this.carry, carryType: this.carryType };
+      return { type: this.type, team: this.team, x: this.x, y: this.y, hp: this.hp, carry: this.carry, carryType: this.carryType, stance: this.stance };
     }
   }
 
@@ -968,6 +1125,8 @@
       this.selected = false;
       this.attackTimer = rand(0, .5);
       this.workTimer = 0;
+      this.trainingQueue = [];
+      this.rallyPoint = this.center();
     }
     getMaxHp() {
       let hp = this.def.hp;
@@ -976,6 +1135,37 @@
     }
     containsTile(tx, ty) { return tx >= this.x && tx < this.x + this.def.w && ty >= this.y && ty < this.y + this.def.h; }
     center() { return { x: this.x + this.def.w / 2, y: this.y + this.def.h / 2 }; }
+    isTrainer() { return Object.values(UNIT_DEFS).some(def => def.trainFrom === this.type); }
+    setRallyPoint(x, y) {
+      this.rallyPoint = {
+        x: clamp(x, 0.5, GRID_W - 0.5),
+        y: clamp(y, 0.5, GRID_H - 0.5),
+      };
+    }
+    queueTraining(type) {
+      const def = UNIT_DEFS[type];
+      if (!def || def.trainFrom !== this.type) return false;
+      this.trainingQueue.push({ type, progress: 0, duration: def.trainTime || 12 });
+      return true;
+    }
+    getTrainingText() {
+      if (!this.trainingQueue.length) return '';
+      const current = this.trainingQueue[0];
+      const remaining = Math.max(0, current.duration - current.progress);
+      return `${this.trainingQueue.length} queued, ${formatTime(remaining)}`;
+    }
+    completeTraining(job) {
+      const spawnBase = this.game.findNearestWalkable(
+        Math.round(this.rallyPoint?.x ?? this.center().x),
+        Math.round(this.rallyPoint?.y ?? this.center().y),
+        this.center(),
+      );
+      const unit = this.game.addUnit(job.type, spawnBase.x + .5, spawnBase.y + .5, 'player');
+      this.game.score += 18;
+      this.game.addFloatingText(UNIT_DEFS[job.type]?.label || job.type, unit.x, unit.y, '#bfdbfe');
+      this.game.audio.play('success');
+      return unit;
+    }
     update(dt) {
       if (this.dead) return;
       if (this.team === 'player' && this.type === 'farm') {
@@ -993,6 +1183,14 @@
           this.workTimer = 0;
           this.game.resources.gold += 7;
           this.game.addFloatingText('+7 trade gold', this.x + 1, this.y + 1, '#fde68a');
+        }
+      }
+      if (this.team === 'player' && this.trainingQueue.length) {
+        const current = this.trainingQueue[0];
+        current.progress += dt;
+        if (current.progress >= current.duration) {
+          this.trainingQueue.shift();
+          this.completeTraining(current);
         }
       }
       if (this.team === 'player' && this.def.attack) {
@@ -1053,12 +1251,32 @@
         ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(-38, -size.h - 2, 76, 6);
         ctx.fillStyle = hpRatio > .45 ? '#60a5fa' : '#fb7185'; ctx.fillRect(-38, -size.h - 2, 76 * hpRatio, 6);
       }
+      if (this.trainingQueue.length) {
+        const current = this.trainingQueue[0];
+        const ratio = clamp(current.progress / current.duration, 0, 1);
+        ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(-38, size.h - 2, 76, 5);
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(-38, size.h - 2, 76 * ratio, 5);
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Q${this.trainingQueue.length}`, 0, -size.h - 10);
+      }
       if (this.selected) {
         ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(this.def.label, 0, 32);
       }
       ctx.restore();
     }
-    serialize() { return { type: this.type, team: this.team, x: this.x, y: this.y, hp: this.hp }; }
+    serialize() {
+      return {
+        type: this.type,
+        team: this.team,
+        x: this.x,
+        y: this.y,
+        hp: this.hp,
+        rallyPoint: this.rallyPoint,
+        trainingQueue: this.trainingQueue.map(job => ({ type: job.type, progress: job.progress, duration: job.duration })),
+      };
+    }
   }
 
   class ResourceNode {
@@ -1176,6 +1394,7 @@
       this.lastUiUpdate = 0;
       this.frame = 0;
       this.objectives = [];
+      this.controlGroups = [[], [], [], []];
       this.audio = new GameAudio();
       this.audio.setScene('menu');
       window.addEventListener('pointerdown', () => this.audio.unlock(), { once: true });
@@ -1199,6 +1418,7 @@
         howToPlayScreen: document.getElementById('howToPlayScreen'),
         creditsScreen: document.getElementById('creditsScreen'),
         newGameBtn: document.getElementById('newGameBtn'),
+        setupBtn: document.getElementById('setupBtn'),
         modeBackBtn: document.getElementById('modeBackBtn'),
         howToPlayBtn: document.getElementById('howToPlayBtn'),
         creditsBtn: document.getElementById('creditsBtn'),
@@ -1208,28 +1428,46 @@
         difficultySelect: document.getElementById('difficultySelect'),
         startBtn: document.getElementById('startBtn'),
         loadStartBtn: document.getElementById('loadStartBtn'),
+        menuModeTitle: document.getElementById('menuModeTitle'),
+        menuModeText: document.getElementById('menuModeText'),
+        menuModePacing: document.getElementById('menuModePacing'),
+        menuModePlan: document.getElementById('menuModePlan'),
+        menuModeMap: document.getElementById('menuModeMap'),
+        menuModeBullet1: document.getElementById('menuModeBullet1'),
+        menuModeBullet2: document.getElementById('menuModeBullet2'),
+        menuModeBullet3: document.getElementById('menuModeBullet3'),
         menuModeChip: document.getElementById('menuModeChip'),
         menuKingdomChip: document.getElementById('menuKingdomChip'),
         menuScoreChip: document.getElementById('menuScoreChip'),
+        menuTitleChip: document.getElementById('menuTitleChip'),
         kingdomName: document.getElementById('kingdomName'), ageName: document.getElementById('ageName'), titleName: document.getElementById('titleName'),
         popText: document.getElementById('popText'), protectionText: document.getElementById('protectionText'), waveText: document.getElementById('waveText'),
         foodText: document.getElementById('foodText'), woodText: document.getElementById('woodText'), goldText: document.getElementById('goldText'), scoreText: document.getElementById('scoreText'),
-        selectedText: document.getElementById('selectedText'), commandHint: document.getElementById('commandHint'), logList: document.getElementById('logList'),
+        selectedText: document.getElementById('selectedText'), selectedStatus: document.getElementById('selectedStatus'), commandHint: document.getElementById('commandHint'), logList: document.getElementById('logList'),
+        stanceHint: document.getElementById('stanceHint'),
         objectiveList: document.getElementById('objectiveList'), toast: document.getElementById('toast'), buildHint: document.getElementById('buildHint'),
         ageCostText: document.getElementById('ageCostText'), vassalCostText: document.getElementById('vassalCostText'), speedText: document.getElementById('speedText'),
         pauseBtn: document.getElementById('pauseBtn'), techTab: document.getElementById('tab-tech'),
+        stanceButtons: [...document.querySelectorAll('[data-stance]')],
         menuModeButtons: [...document.querySelectorAll('[data-menu-mode]')],
       };
       for (const k of KINGDOMS) {
         const opt = document.createElement('option');
         opt.value = k.id;
-        opt.textContent = `${k.name} — ${k.bonus}`;
+        opt.textContent = `${k.name} - ${k.bonus}`;
         this.ui.kingdomSelect.appendChild(opt);
       }
       for (const opt of this.ui.kingdomSelect.options) {
         opt.textContent = opt.textContent.split(' ')[0];
       }
-      this.ui.newGameBtn.addEventListener('click', () => { this.audio.play('confirm'); this.showModeSelectMenu(); });
+      this.ui.newGameBtn.addEventListener('click', () => {
+        this.audio.play('confirm');
+        this.startNewGame(this.menuMode);
+      });
+      this.ui.setupBtn.addEventListener('click', () => {
+        this.audio.play('menu');
+        this.showModeSelectMenu();
+      });
       this.ui.modeBackBtn.addEventListener('click', () => { this.audio.play('menu'); this.showMainMenu(); });
       this.ui.startBtn.addEventListener('click', () => {
         this.audio.play('confirm');
@@ -1242,6 +1480,9 @@
       this.ui.closeHowToPlayBtn.addEventListener('click', () => { this.audio.play('menu'); this.hideHowToPlay(); });
       this.ui.closeCreditsBtn.addEventListener('click', () => { this.audio.play('menu'); this.hideCredits(); });
       this.ui.pauseBtn.addEventListener('click', () => this.togglePause());
+      this.ui.stanceButtons.forEach(btn => {
+        btn.addEventListener('click', () => this.setSelectionStance(btn.dataset.stance));
+      });
       this.ui.difficultySelect.addEventListener('change', () => {
         if (this.menuMode === 'custom') this.syncMenuMode('custom');
       });
@@ -1264,6 +1505,16 @@
         this.keys.add(k);
         if (k === ' ') { e.preventDefault(); this.togglePause(); }
         if (k === 'escape') this.cancelModes();
+        if ((e.ctrlKey || e.metaKey) && ['1', '2', '3', '4'].includes(k)) {
+          e.preventDefault();
+          this.assignControlGroup(Number(k) - 1, e.shiftKey);
+          return;
+        }
+        if (!e.ctrlKey && !e.metaKey && ['1', '2', '3', '4'].includes(k)) {
+          e.preventDefault();
+          this.recallControlGroup(Number(k) - 1);
+          return;
+        }
         if (k === 'b') this.setTab('build');
         if (k === 'q') this.setBuildMode('house');
         if (k === 'f') this.setBuildMode('farm');
@@ -1286,7 +1537,7 @@
       });
       this.canvas.addEventListener('mousedown', e => {
         this.mouse.down = true; this.mouse.drag = false; this.mouse.startX = this.mouse.x; this.mouse.startY = this.mouse.y; this.mouse.button = e.button;
-        if (e.button === 2) this.issueRightClick();
+        if (e.button === 2) this.issueRightClick(e.shiftKey || this.keys.has('shift'), e.altKey || this.keys.has('alt'));
       });
       this.canvas.addEventListener('mouseup', e => {
         if (e.button === 0) this.handleLeftClick(e.shiftKey);
@@ -1348,6 +1599,7 @@
         this.ui.menuModeChip.textContent = mode.label;
       }
       if (this.ui?.menuScoreChip) this.ui.menuScoreChip.textContent = fmt(this.score || 0);
+      if (this.ui?.menuTitleChip) this.ui.menuTitleChip.textContent = this.getTitle().name;
     }
 
     hideAllMenus() {
@@ -1408,6 +1660,14 @@
       if (this.menuMode !== 'custom' && mode.difficulty) this.ui.difficultySelect.value = mode.difficulty;
       this.ui.difficultySelect.disabled = this.menuMode !== 'custom';
       this.ui.startBtn.textContent = mode.startLabel;
+      if (this.ui?.menuModeTitle) this.ui.menuModeTitle.textContent = mode.label;
+      if (this.ui?.menuModeText) this.ui.menuModeText.textContent = mode.briefing;
+      if (this.ui?.menuModePacing) this.ui.menuModePacing.textContent = mode.pacing;
+      if (this.ui?.menuModePlan) this.ui.menuModePlan.textContent = mode.plan;
+      if (this.ui?.menuModeMap) this.ui.menuModeMap.textContent = mode.map;
+      if (this.ui?.menuModeBullet1) this.ui.menuModeBullet1.textContent = mode.bullets?.[0] || '';
+      if (this.ui?.menuModeBullet2) this.ui.menuModeBullet2.textContent = mode.bullets?.[1] || '';
+      if (this.ui?.menuModeBullet3) this.ui.menuModeBullet3.textContent = mode.bullets?.[2] || '';
       this.updateMenuChips();
     }
 
@@ -1424,6 +1684,7 @@
       this.map = [];
       this.units = []; this.buildings = []; this.resourceNodes = []; this.projectiles = []; this.floatingTexts = [];
       this.selected = []; this.techs = new Set(); this.vassalsCalled = 0; this.kills = 0; this.wave = 0;
+      this.controlGroups = [[], [], [], []];
       this.pathVersion = 1; this.flow.clear();
       const startResources = mode.resources || { food: 350, wood: 320, gold: 150 };
       this.resources = {
@@ -1572,6 +1833,8 @@
     spawnWave() {
       this.wave++;
       const count = 3 + Math.floor(this.wave * 1.35);
+      const keep = this.findKeep();
+      const anchor = keep ? keep.center() : { x: GRID_W / 2, y: GRID_H / 2 };
       const spawnChoices = [
         { x: GRID_W - 4, y: irand(4, GRID_H - 6) },
         { x: irand(18, GRID_W - 6), y: GRID_H - 4 },
@@ -1583,7 +1846,12 @@
         if (this.wave >= 3 && Math.random() < .34) type = 'enemyArcher';
         if (this.wave >= 5 && Math.random() < .30) type = 'marauder';
         if (this.wave >= 7 && i % 5 === 0) type = 'ram';
-        this.addUnit(type, spawn.x + rand(-1.2, 1.2), spawn.y + rand(-1.2, 1.2), 'enemy');
+        const enemy = this.addUnit(type, spawn.x + rand(-1.2, 1.2), spawn.y + rand(-1.2, 1.2), 'enemy');
+        enemy.attackMoveGoal = {
+          x: anchor.x + rand(-2.8, 2.8),
+          y: anchor.y + rand(-2.8, 2.8),
+        };
+        enemy.fsm.set('raiding');
       }
       this.audio.play('wave');
       this.audio.speak('wave', { cooldown: 1300, pitch: 0.82, rate: 0.92 });
@@ -1696,7 +1964,7 @@
       const baseH = TILE_HEIGHT * def.h * .72 * this.camera.zoom;
       drawDiamond(ctx, c.x, c.y + 8 * this.camera.zoom, baseW, baseH, valid ? 'rgba(134,239,172,.25)' : 'rgba(251,113,133,.25)', valid ? '#86efac' : '#fb7185');
       this.ui.buildHint.style.display = 'block';
-      this.ui.buildHint.innerHTML = `<strong>${def.hotkey ? def.hotkey + ' — ' : ''}${def.label}</strong><br>${valid ? 'Click to place.' : 'Invalid tile / blocked / not enough resources.'} Cost: ${costText(this.getBuildingCost(this.buildMode))}`;
+      this.ui.buildHint.innerHTML = `<strong>${def.hotkey ? def.hotkey + ' - ' : ''}${def.label}</strong><br>${valid ? 'Click to place.' : 'Invalid tile / blocked / not enough resources.'} Cost: ${costText(this.getBuildingCost(this.buildMode))}`;
     }
 
     drawFloatingText(ctx) {
@@ -1786,26 +2054,36 @@
       }
     }
 
-    issueRightClick() {
+    issueRightClick(append = false, attackMove = false) {
       if (!this.running || this.buildMode) return;
       const units = this.selected.filter(s => s.kind === 'unit' && s.team === 'player');
-      if (!units.length) return;
+      const buildings = this.selected.filter(s => s.kind === 'building' && s.team === 'player');
+      if (!units.length && !buildings.length) return;
       const target = this.entityAtWorld(this.mouse.worldX, this.mouse.worldY, true);
-      if (target && target.kind === 'resource') {
-        for (const u of units) u.commandGather(target);
+      if (units.length && attackMove) {
+        const tile = this.mouseWorldTile();
+        const positions = this.formationPositions(tile.x + .5, tile.y + .5, units.length);
+        units.forEach((u, i) => u.commandAttackMove(positions[i].x, positions[i].y, append));
+        this.audio.play('command');
+        this.audio.speak('command', { cooldown: 900, pitch: 0.9 });
+        this.toast('Attack-move issued.');
+        return;
+      }
+      if (units.length && target && target.kind === 'resource') {
+        for (const u of units) u.commandGather(target, append);
         this.audio.play('command');
         this.audio.speak('command', { cooldown: 900, pitch: 0.92 });
         this.toast(`Gather ${target.resourceType}.`);
         return;
       }
-      if (target && target.team === 'enemy') {
-        for (const u of units) u.commandAttack(target);
+      if (units.length && target && target.team === 'enemy') {
+        for (const u of units) u.commandAttack(target, append);
         this.audio.play('attack');
         this.audio.speak('command', { cooldown: 900, pitch: 0.86 });
         this.toast('Attack command issued.');
         return;
       }
-      if (target && target.kind === 'building' && target.team === 'player') {
+      if (units.length && target && target.kind === 'building' && target.team === 'player') {
         for (const u of units) {
           if (u.type === 'villager' && u.carry > 0) {
             u.pathGoal = { x: target.x + target.def.w / 2, y: target.y + target.def.h / 2 };
@@ -1815,10 +2093,21 @@
         return;
       }
       const tile = this.mouseWorldTile();
-      const positions = this.formationPositions(tile.x + .5, tile.y + .5, units.length);
-      units.forEach((u, i) => u.commandMove(positions[i].x, positions[i].y));
-      this.audio.play('command');
-      this.audio.speak('command', { cooldown: 900, pitch: 0.94 });
+      if (units.length) {
+        const positions = this.formationPositions(tile.x + .5, tile.y + .5, units.length);
+        units.forEach((u, i) => u.commandMove(positions[i].x, positions[i].y, append));
+        this.audio.play('command');
+        this.audio.speak('command', { cooldown: 900, pitch: 0.94 });
+        return;
+      }
+      const rally = { x: tile.x + .5, y: tile.y + .5 };
+      const rallyBuildings = buildings.filter(b => b.isTrainer());
+      for (const b of rallyBuildings) b.setRallyPoint(rally.x, rally.y);
+      if (rallyBuildings.length) {
+        this.audio.play('select');
+        this.toast(`Rally set: ${formatPoint(rally)}.`);
+        this.updateUI(true);
+      }
     }
 
     formationPositions(x, y, count) {
@@ -1895,18 +2184,17 @@
     trainUnit(type) {
       const def = UNIT_DEFS[type];
       if (def.age && this.currentAge < def.age) { this.toast(`${def.label} unlocks in Feudal Age.`); return false; }
-      const trainer = this.findTrainer(def.trainFrom);
+      const trainer = this.findSelectedTrainer(def.trainFrom) || this.findTrainer(def.trainFrom);
       if (!trainer) { this.toast(`Need ${BUILDINGS[def.trainFrom]?.label || def.trainFrom} to train ${def.label}.`); return false; }
       if (this.getPopulation() + def.pop > this.getPopCap()) { this.toast('Need more houses/population cap.'); return false; }
       const cost = this.getUnitCost(type);
       if (!this.spend(cost)) { this.toast(`Need ${costText(cost)}.`); return false; }
-      const spawn = this.findNearestWalkable(trainer.x + trainer.def.w + 1, trainer.y + trainer.def.h);
-      const u = this.addUnit(type, spawn.x + .5, spawn.y + .5, 'player');
-      this.score += 18;
-      this.addFloatingText(def.label, u.x, u.y, '#bfdbfe');
+      const queued = trainer.queueTraining(type);
+      if (!queued) { this.toast(`Need ${BUILDINGS[def.trainFrom]?.label || def.trainFrom} to train ${def.label}.`); return false; }
       this.audio.play('train');
       this.audio.speak(type, { cooldown: 1000, pitch: type === 'knight' ? 0.82 : type === 'archer' ? 1.0 : 0.92 });
-      this.toast(`${def.label} trained.`);
+      this.toast(`${def.label} queued.`);
+      this.updateUI(true);
       return true;
     }
 
@@ -2027,6 +2315,9 @@
     }
     findKeep() { return this.buildings.find(b => b.type === 'keep' && b.team === 'player' && !b.dead); }
     findTrainer(type) { return this.buildings.find(b => b.type === type && b.team === 'player' && !b.dead); }
+    findSelectedTrainer(type) {
+      return this.selected.find(s => s.kind === 'building' && s.team === 'player' && !s.dead && s.type === type);
+    }
     findNearestDropoff(unit) {
       return this.buildings.filter(b => b.team === 'player' && ['keep','market'].includes(b.type)).sort((a, b) => distance(unit, a.center()) - distance(unit, b.center()))[0];
     }
@@ -2035,7 +2326,9 @@
       for (const u of this.units) if (u.team === 'enemy' && !u.dead) { const d = distance(from, u); if (d < bd && d <= range) { best = u; bd = d; } }
       return best;
     }
-    findNearestPlayerTarget(enemy) {
+    findNearestPlayerTarget(enemy, options = {}) {
+      const enemyClass = enemy?.def?.class || 'infantry';
+      const maxRange = options.range ?? Infinity;
       const candidates = [
         ...this.units.filter(u => u.team === 'player' && !u.dead),
         ...this.buildings.filter(b => b.team === 'player' && !b.dead),
@@ -2044,8 +2337,26 @@
       for (const c of candidates) {
         const targetPoint = c.kind === 'building' ? c.center() : c;
         let d = distance(enemy, targetPoint);
-        if (c.kind === 'building' && c.type === 'keep') d -= 5;
-        if (d < bd) { best = c; bd = d; }
+        if (d > maxRange) continue;
+        let score = d;
+        if (c.kind === 'unit') {
+          if (c.type === 'villager') score -= 7;
+          else if (c.type === 'archer') score -= 4;
+          else if (c.type === 'spearman') score -= 1.5;
+          else if (c.type === 'knight') score += 0.75;
+        } else {
+          if (c.type === 'keep') score -= 12;
+          else if (c.type === 'tower') score -= 8;
+          else if (c.type === 'barracks') score -= 5;
+          else if (c.type === 'market') score -= 4;
+          else if (c.type === 'farm') score -= 3;
+          else if (c.type === 'house') score -= 2;
+        }
+        if (enemyClass === 'siege' && c.kind === 'building') score -= 6;
+        if (enemyClass === 'archer' && c.kind === 'unit') score -= 2;
+        if (enemyClass === 'cavalry' && c.kind === 'unit' && c.type === 'archer') score -= 3;
+        if (enemyClass === 'pikeman' && c.kind === 'unit' && c.type === 'cavalry') score -= 6;
+        if (score < bd) { best = c; bd = score; }
       }
       return best;
     }
@@ -2092,6 +2403,85 @@
     updateSelectionFlags() {
       for (const u of this.units) u.selected = this.selected.includes(u);
       for (const b of this.buildings) b.selected = this.selected.includes(b);
+      this.syncStanceControls();
+    }
+
+    captureSelectionIds() {
+      return this.selected
+        .filter(s => (s.kind === 'unit' || s.kind === 'building') && s.team === 'player' && !s.dead)
+        .map(s => s.id);
+    }
+
+    resolveSelectionIds(ids) {
+      const idSet = new Set(ids || []);
+      if (!idSet.size) return [];
+      const selected = [];
+      for (const u of this.units) {
+        if (!u.dead && u.team === 'player' && idSet.has(u.id)) selected.push(u);
+      }
+      for (const b of this.buildings) {
+        if (!b.dead && b.team === 'player' && idSet.has(b.id)) selected.push(b);
+      }
+      return selected;
+    }
+
+    assignControlGroup(index, add = false) {
+      if (index < 0 || index >= this.controlGroups.length) return;
+      const ids = this.captureSelectionIds();
+      if (!ids.length) {
+        this.toast('Select units or buildings first.');
+        return;
+      }
+      const existing = add ? this.controlGroups[index] || [] : [];
+      const next = new Set(existing);
+      for (const id of ids) next.add(id);
+      this.controlGroups[index] = [...next];
+      this.audio.play('select');
+      this.toast(`Group ${index + 1} assigned.`);
+    }
+
+    recallControlGroup(index) {
+      if (index < 0 || index >= this.controlGroups.length) return;
+      const resolved = this.resolveSelectionIds(this.controlGroups[index]);
+      if (!resolved.length) {
+        this.toast(`Group ${index + 1} is empty.`);
+        return;
+      }
+      this.selected = resolved;
+      this.updateSelectionFlags();
+      this.updateUI(true);
+      this.audio.play('select');
+      this.toast(`Group ${index + 1} selected.`);
+    }
+
+    syncStanceControls() {
+      if (!this.ui?.stanceButtons) return;
+      const units = this.selected.filter(s => s.kind === 'unit' && s.team === 'player' && !s.dead);
+      const buildings = this.selected.filter(s => s.kind === 'building' && s.team === 'player' && !s.dead);
+      const stance = units[0]?.stance || 'defensive';
+      for (const btn of this.ui.stanceButtons) {
+        btn.classList.toggle('active', btn.dataset.stance === stance && units.length > 0);
+        btn.disabled = units.length === 0;
+      }
+      if (this.ui.stanceHint) {
+        if (units.length) this.ui.stanceHint.textContent = 'Shift queues. Alt + right click attack-moves. Ctrl + 1-4 groups.';
+        else if (buildings.length) this.ui.stanceHint.textContent = 'Right click ground to set rally for selected buildings.';
+        else this.ui.stanceHint.textContent = 'Select a unit to change stance.';
+      }
+    }
+
+    setSelectionStance(stance) {
+      const units = this.selected.filter(s => s.kind === 'unit' && s.team === 'player' && !s.dead);
+      if (!units.length) {
+        this.toast('Select player units first.');
+        return;
+      }
+      if (!['aggressive', 'defensive', 'hold'].includes(stance)) return;
+      for (const unit of units) unit.stance = stance;
+      this.audio.play('select');
+      this.toast(`${stance.charAt(0).toUpperCase()}${stance.slice(1)} stance set.`);
+      this.syncStanceControls();
+      this.updateUI(true);
     }
     updateObjectives() {
       const hasHouse = this.buildings.some(b => b.type === 'house' && b.team === 'player');
@@ -2127,6 +2517,62 @@
       this.ui.ageCostText.textContent = age?.cost ? costText(age.cost) : 'Max Age';
       this.ui.vassalCostText.textContent = `${costText({ gold: 120 + this.vassalsCalled * 40 })}`;
       this.ui.speedText.textContent = `${this.gameSpeed}x`;
+      if (this.ui.selectedStatus) {
+        const units = this.selected.filter(s => s.kind === 'unit' && s.team === 'player' && !s.dead);
+        const buildings = this.selected.filter(s => s.kind === 'building' && s.team === 'player' && !s.dead);
+        if (units.length === 0 && buildings.length === 0) {
+          this.ui.selectedStatus.textContent = 'Select a unit or building to issue orders.';
+        } else if (units.length === 1) {
+          const unit = units[0];
+          const state = unit.fsm?.currentName || 'idle';
+          const stateLabel = {
+            idle: 'Idle',
+            moving: 'Moving',
+            walkingToResource: 'Walking to resource',
+            gathering: 'Gathering',
+            returningToBase: 'Returning to base',
+            depositing: 'Depositing',
+            attacking: 'Attacking',
+            fleeing: 'Fleeing',
+          }[state] || state;
+          const queueText = unit.commandQueue?.length ? `Queue: ${unit.commandQueue.length}` : 'Queue: 0';
+          const stance = unit.stance ? unit.stance.charAt(0).toUpperCase() + unit.stance.slice(1) : 'Defensive';
+          this.ui.selectedStatus.textContent = `${stateLabel} | ${queueText} | Stance: ${stance}`;
+        } else if (buildings.length === 1 && units.length === 0) {
+          const building = buildings[0];
+          const queueText = building.trainingQueue?.length ? `Training: ${building.trainingQueue.length}` : 'Training: 0';
+          const rallyText = `Rally: ${formatPoint(building.rallyPoint)}`;
+          this.ui.selectedStatus.textContent = `${building.def.label} | ${queueText} | ${rallyText}`;
+        } else {
+          const totalQueue = units.reduce((sum, unit) => sum + (unit.commandQueue?.length || 0), 0);
+          const stances = new Set(units.map(unit => unit.stance || 'defensive'));
+          const totalTraining = buildings.reduce((sum, building) => sum + (building.trainingQueue?.length || 0), 0);
+          const parts = [];
+          if (units.length) parts.push(`${units.length} unit${units.length === 1 ? '' : 's'}`);
+          if (buildings.length) parts.push(`${buildings.length} building${buildings.length === 1 ? '' : 's'}`);
+          if (units.length) {
+            const stanceText = stances.size === 1
+              ? `Stance: ${[...stances][0].charAt(0).toUpperCase() + [...stances][0].slice(1)}`
+              : 'Stance: Mixed';
+            parts.push(`Queue: ${totalQueue}`);
+            parts.push(stanceText);
+          }
+          if (buildings.length) parts.push(`Training: ${totalTraining}`);
+          if (!parts.length) parts.push('Selection ready');
+          this.ui.selectedStatus.textContent = parts.join(' | ');
+        }
+      }
+      if (this.ui.commandHint) {
+        const units = this.selected.filter(s => s.kind === 'unit' && s.team === 'player' && !s.dead);
+        const buildings = this.selected.filter(s => s.kind === 'building' && s.team === 'player' && !s.dead);
+        if (units.length) {
+          this.ui.commandHint.textContent = 'Right click moves, Shift queues, Alt + right click attack-moves, Ctrl + 1-4 groups.';
+        } else if (buildings.length) {
+          this.ui.commandHint.textContent = 'Right click ground sets building rally points.';
+        } else {
+          this.ui.commandHint.textContent = 'Right click map/resource/enemy to command selected units.';
+        }
+      }
       if (this.selected.length === 0) this.ui.selectedText.textContent = 'None';
       else {
         const counts = new Map();
@@ -2136,7 +2582,7 @@
         }
         this.ui.selectedText.innerHTML = [...counts].map(([name, count]) => `<strong>${count}x</strong> ${name}`).join('<br>');
       }
-      this.ui.objectiveList.innerHTML = this.objectives.map(o => `<div class="objective-item ${o.done ? 'done' : ''}"><span class="objective-dot">${o.done ? '✓' : '○'}</span><span>${o.text}</span></div>`).join('');
+      this.ui.objectiveList.innerHTML = this.objectives.map(o => `<div class="objective-item ${o.done ? 'done' : ''}"><span class="objective-dot">${o.done ? '[x]' : '[ ]'}</span><span>${o.text}</span></div>`).join('');
       this.ui.logList.innerHTML = this.logEntries.slice(0, 8).map(e => `<div class="logEntry"><strong>${e.title}</strong><br>${e.text}</div>`).join('');
       this.renderTechButtons();
     }
@@ -2190,7 +2636,7 @@
     }
     serialize() {
       return {
-        version: 2,
+        version: 3,
         kingdomId: this.kingdom.id,
         difficultyKey: this.difficultyKey,
         resources: this.resources,
@@ -2224,8 +2670,16 @@
       this.protectionTimer = data.protectionTimer || 0;
       this.map = data.map || [];
       this.units = []; this.buildings = []; this.resourceNodes = []; this.projectiles = []; this.floatingTexts = []; this.selected = [];
-      for (const b of data.buildings || []) { const nb = this.addBuilding(b.type, b.x, b.y, b.team); nb.hp = Math.min(b.hp ?? nb.maxHp, nb.maxHp); }
-      for (const u of data.units || []) { const nu = this.addUnit(u.type, u.x, u.y, u.team); nu.hp = Math.min(u.hp ?? nu.maxHp, nu.maxHp); nu.carry = u.carry || 0; nu.carryType = u.carryType || null; }
+      this.controlGroups = [[], [], [], []];
+      for (const b of data.buildings || []) {
+        const nb = this.addBuilding(b.type, b.x, b.y, b.team);
+        nb.hp = Math.min(b.hp ?? nb.maxHp, nb.maxHp);
+        if (b.rallyPoint) nb.rallyPoint = { x: b.rallyPoint.x, y: b.rallyPoint.y };
+        nb.trainingQueue = Array.isArray(b.trainingQueue)
+          ? b.trainingQueue.map(job => ({ type: job.type, progress: job.progress || 0, duration: job.duration || (UNIT_DEFS[job.type]?.trainTime || 12) }))
+          : [];
+      }
+      for (const u of data.units || []) { const nu = this.addUnit(u.type, u.x, u.y, u.team); nu.hp = Math.min(u.hp ?? nu.maxHp, nu.maxHp); nu.carry = u.carry || 0; nu.carryType = u.carryType || null; nu.stance = u.stance || (nu.team === 'player' ? 'defensive' : 'aggressive'); }
       for (const r of data.resourceNodes || []) { const nr = new ResourceNode(r.type, r.x, r.y, r.maxAmount || r.amount || 100); nr.amount = r.amount; this.resourceNodes.push(nr); }
       this.camera.x = cartToIso(12, 12).x;
       this.camera.y = cartToIso(12, 12).y - 150;

@@ -92,6 +92,8 @@ const GameState = {
     currentAge: 1,
     completedResearch: [],
     timeElapsed: 0,
+    dayNightCycle: 'day', 
+    dayNightTime: 0, 
     objectiveState: { wavesSpawned: [], missionStep: 1, campSpawns: 0, bossTriggered: false, enemyBase: [] },
     matchUpgrades: { weapon: false, armor: false, tower: false }
 };
@@ -221,6 +223,92 @@ const SoundSynth = {
         gain.connect(this.ctx.destination);
         osc.start(now);
         osc.stop(now + 0.09);
+    },
+    playClick() {
+        this.init();
+        if (!this.ctx) return;
+        let now = this.ctx.currentTime;
+        let osc = this.ctx.createOscillator();
+        let gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, now);
+        osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.06);
+    },
+    playChop() {
+        this.init();
+        if (!this.ctx) return;
+        let now = this.ctx.currentTime;
+        let osc = this.ctx.createOscillator();
+        let gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(250, now);
+        osc.frequency.exponentialRampToValueAtTime(80, now + 0.08);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    },
+    playMine() {
+        this.init();
+        if (!this.ctx) return;
+        let now = this.ctx.currentTime;
+        let osc = this.ctx.createOscillator();
+        let gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(950, now);
+        osc.frequency.exponentialRampToValueAtTime(450, now + 0.08);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+    },
+    playWin() {
+        this.init();
+        if (!this.ctx) return;
+        let now = this.ctx.currentTime;
+        let freqs = [261.63, 329.63, 392.00, 523.25, 659.25];
+        freqs.forEach((f, idx) => {
+            let t = now + idx * 0.12;
+            let osc = this.ctx.createOscillator();
+            let gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.07, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.32);
+        });
+    },
+    playLose() {
+        this.init();
+        if (!this.ctx) return;
+        let now = this.ctx.currentTime;
+        let freqs = [392.00, 311.13, 261.63, 196.00];
+        freqs.forEach((f, idx) => {
+            let t = now + idx * 0.18;
+            let osc = this.ctx.createOscillator();
+            let gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.08, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.42);
+        });
     }
 };
 

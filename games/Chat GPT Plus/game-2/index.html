@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feudal Engine: Empires - Phase 14 (Expansion)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.60.0/phaser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Cormorant+Garamond:wght@600&display=swap" rel="stylesheet">
+    <style>
+        body, html { margin: 0; padding: 0; overflow: hidden; background-color: #000; font-family: 'Cinzel', serif; user-select: none; }
+        #game-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+        
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 10; pointer-events: none; }
+        .interactive-ui { pointer-events: auto; }
+        .pointer-events-none { pointer-events: none; }
+        
+        #top-bar {
+            background: linear-gradient(to bottom, rgba(59, 47, 47, 0.95), rgba(26, 22, 22, 0.95));
+            border-bottom: 2px solid #b8860b;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.8), inset 0 -1px 0 rgba(255,255,255,0.05);
+            backdrop-filter: blur(5px);
+            font-family: 'Cormorant Garamond', serif;
+        }
+        
+        .hud-panel {
+            background: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="%232c1e16" opacity="0.95"/><path d="M0 0h100v100H0z" fill="url(%23noise)" opacity="0.12"/><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter></svg>');
+            border: 4px solid #4a3b2c; border-style: ridge; 
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.9), 0 4px 15px rgba(0,0,0,0.8);
+            backdrop-filter: blur(6px);
+        }
+        
+        .minimap-border { border: 3px solid #b8860b; background: #000; position: relative; }
+
+        .action-btn {
+            background: linear-gradient(to bottom, #8b6508 0%, #4a3b2c 60%, #1a110c 100%);
+            border: 2px solid #ffd700;
+            color: #ebd59b;
+            border-radius: 4px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15);
+            text-shadow: 2px 2px 4px #000;
+            transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+            font-family: 'Cinzel', serif;
+            font-weight: bold;
+            letter-spacing: 1px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+        }
+        .action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(255,215,0,0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+            border-color: #ffffff;
+            color: #ffffff;
+            cursor: pointer;
+        }
+        .action-btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.7);
+        }
+        .action-btn:disabled { filter: grayscale(100%); cursor: not-allowed; opacity: 0.4; pointer-events: none; }
+        
+        #selection-box { position: absolute; border: 1px solid #00ff00; background-color: rgba(0, 255, 0, 0.15); pointer-events: none; display: none; z-index: 5; box-shadow: 0 0 4px #00ff00 inset;}
+
+        /* Menu Overlays (Glassmorphic) */
+        .full-overlay {
+            position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, rgba(26,17,12,0.96) 0%, rgba(10,5,3,0.99) 100%);
+            backdrop-filter: blur(12px);
+            z-index: 50; display: flex;
+            flex-direction: column; justify-content: center; align-items: center; pointer-events: auto;
+        }
+        .menu-box {
+            background: linear-gradient(135deg, rgba(44,30,22,0.95) 0%, rgba(26,17,12,0.98) 100%);
+            border: 4px solid #b8860b; border-style: ridge;
+            box-shadow: inset 0 0 30px rgba(0,0,0,0.9), 0 10px 30px rgba(0,0,0,0.8), 0 0 25px rgba(184,134,11,0.2);
+            border-radius: 8px;
+            padding: 40px;
+            display: flex; flex-direction: column; align-items: center; min-width: 400px;
+        }
+        .overlay-title {
+            font-size: 3.5rem; color: #ffd700;
+            text-shadow: 0 0 10px rgba(255,215,0,0.5), 3px 3px 6px #000;
+            margin-bottom: 30px; text-transform: uppercase; letter-spacing: 6px; text-align: center;
+            font-family: 'Cinzel', serif;
+            font-weight: 700;
+        }
+        
+        /* Embers background styling */
+        .ember-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 2;
+        }
+        .ember {
+            position: absolute;
+            width: 5px; height: 5px;
+            background: #ff5722;
+            border-radius: 50%;
+            box-shadow: 0 0 8px 2px #ff9800;
+            opacity: 0;
+            animation: ember-float 8s infinite linear;
+        }
+        @keyframes ember-float {
+            0% { transform: translateY(105vh) translateX(0) scale(0.8); opacity: 0; }
+            10% { opacity: 0.8; }
+            90% { opacity: 0.8; }
+            100% { transform: translateY(-5vh) translateX(80px) scale(0.2); opacity: 0; }
+        }
+        
+        .menu-btn { width: 100%; padding: 15px; margin-bottom: 15px; font-size: 1.5rem; font-weight: bold; border-radius: 4px; }
+        
+        /* Slots & Maps */
+        .card-container { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-bottom: 30px; max-width: 1000px;}
+        
+        .map-card, .slot-card {
+            background: linear-gradient(135deg, rgba(44, 30, 22, 0.95) 0%, rgba(26, 17, 12, 0.98) 100%);
+            border: 2px solid #8b6508;
+            border-radius: 8px;
+            padding: 20px; width: 280px; display: flex; flex-direction: column;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.6);
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+            text-align: center;
+        }
+        .map-card:hover {
+            transform: translateY(-5px) scale(1.02);
+            border-color: #ffd700;
+            box-shadow: 0 10px 20px rgba(255, 215, 0, 0.2), inset 0 0 20px rgba(0,0,0,0.5);
+            background: linear-gradient(135deg, rgba(54, 40, 32, 0.95) 0%, rgba(36, 27, 22, 0.98) 100%);
+        }
+        
+        .slot-card { width: 100%; max-width: 650px; flex-direction: row; justify-content: space-between; align-items: center; text-align: left;}
+        .slot-info { flex-grow: 1; padding-right: 20px; }
+        .slot-actions { display: flex; gap: 8px; flex-direction: column; width: 140px;}
+        .slot-btn { padding: 8px 12px; font-size: 1rem; font-weight: bold; }
+
+        #build-toast, #sys-toast { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); color: yellow; padding: 10px 20px; border-radius: 5px; display: none; z-index: 100; pointer-events: none; border: 1px solid #b8860b; box-shadow: 0 2px 5px rgba(0,0,0,0.5);}
+        #sys-toast { top: 20px; color: white; font-weight: bold; border-color: #00ff00; background: rgba(0,50,0,0.9); font-size: 1.2rem;}
+        #error-toast { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); background: rgba(150,0,0,0.9); color: white; padding: 5px 15px; border-radius: 5px; display: none; z-index: 20; pointer-events: none; border: 1px solid #ffaa00; font-weight: bold; box-shadow: 0 0 10px rgba(255,0,0,0.5);}
+        #wave-toast { position: absolute; top: 20%; left: 50%; transform: translate(-50%, -50%); background: linear-gradient(90deg, transparent, rgba(150,0,0,0.9), transparent); color: #ff4444; padding: 20px 80px; display: none; z-index: 20; pointer-events: none; font-size: 2.5rem; font-weight: bold; text-shadow: 2px 2px 5px #000, 0 0 15px #ff0000; transition: opacity 0.5s; white-space: nowrap;}
+        #res-warning { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); color: #ff4444; font-weight: bold; text-shadow: 1px 1px 2px #000; font-size: 1.2rem; pointer-events: none; opacity: 0; transition: opacity 0.3s; z-index: 25;}
+
+        /* Objective & Boss Panel */
+        #objective-panel {
+            position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
+            pointer-events: none; z-index: 15; text-align: center;
+        }
+        .obj-box {
+            background: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="%231a110c" opacity="0.9"/></svg>');
+            border: 2px solid #8b6508; border-top: none;
+            border-radius: 0 0 8px 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            padding: 10px 30px;
+        }
+        
+        #boss-ui {
+            position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+            width: 400px; display: none; z-index: 20; flex-direction: column; align-items: center;
+        }
+        #boss-hp-bg { width: 100%; height: 20px; background: rgba(0,0,0,0.8); border: 2px solid #ff0000; border-radius: 10px; overflow: hidden; }
+        #boss-hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff0000, #ff8800); transition: width 0.2s; }
+        #boss-name { color: #ff4444; font-weight: bold; text-shadow: 2px 2px 4px #000; font-size: 1.2rem; margin-bottom: 2px; text-transform: uppercase;}
+
+        /* WC3 Progress Bar UI */
+        .wc3-bar-bg { width: 100%; height: 16px; background: #111; border: 1px solid #7a5c3a; position: relative; border-radius: 2px; overflow: hidden; margin-top: 4px; box-shadow: inset 0 0 5px #000; }
+        .wc3-bar-fill { height: 100%; background: linear-gradient(90deg, #1b5e20, #4caf50); width: 0%; position: absolute; top: 0; left: 0; transition: width 0.1s linear; }
+        .wc3-bar-shine { width: 20px; height: 100%; background: rgba(255,255,255,0.3); position: absolute; top: 0; left: -20px; animation: wc3shine 1.5s infinite linear; transform: skewX(-20deg); }
+        @keyframes wc3shine { 100% { left: 120%; } }
+        .wc3-queue-box { width: 20px; height: 20px; background: #222; border: 1px solid #7a5c3a; display: inline-flex; justify-content: center; align-items: center; font-size: 10px; color: white; border-radius: 2px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container"></div>
+    <div id="selection-box"></div>
+    
+    <div id="build-toast">Placement Mode: Left Click to build. Right Click or ESC to cancel.</div>
+    <div id="sys-toast">System Message</div>
+    <div id="error-toast">Invalid Target / Placement!</div>
+    <div id="wave-toast">⚔️ WAVE INCOMING IN 5S! ⚔️</div>
+    <div id="res-warning">Not enough resources!</div>
+
+    <!-- MAIN MENU -->
+    <div id="main-menu" class="full-overlay">
+        <div class="hud-panel menu-box" style="position: relative;">
+            <div class="absolute top-4 right-4 text-yellow-500 text-sm font-bold bg-black bg-opacity-50 p-2 rounded border border-yellow-700">
+                Prestige: <span id="profile-prestige">0</span> | Stars: <span id="profile-stars">0</span>
+            </div>
+            <h1 class="overlay-title">Feudal Engine<br><span class="text-3xl">Empires</span></h1>
+            <button class="action-btn menu-btn" onclick="showModeSelectMenu()">New Game</button>
+            <button class="action-btn menu-btn" onclick="showSlotsMenu('load', true)">Load Game</button>
+            <button class="action-btn menu-btn" onclick="showUpgradesMenu()">Upgrades</button>
+            <button class="action-btn menu-btn" onclick="showHowToPlay()">How to Play</button>
+        </div>
+    </div>
+
+    <!-- UPGRADES MENU -->
+    <div id="upgrades-menu" class="full-overlay" style="display: none;">
+        <h1 class="overlay-title text-4xl mb-2">Persistent Upgrades</h1>
+        <p class="text-yellow-400 mb-6 font-bold text-xl">Prestige Available: <span id="upgrade-prestige-display">0</span></p>
+        <div class="card-container" id="upgrades-cards-container">
+            <!-- Populated via JS -->
+        </div>
+        <button class="action-btn menu-btn w-64 mt-4" onclick="showMainMenu()">Back to Menu</button>
+    </div>
+
+    <!-- MODE SELECTION MENU -->
+    <div id="mode-select-menu" class="full-overlay" style="display: none;">
+        <h1 class="overlay-title text-4xl mb-4">Select Game Mode</h1>
+        <div class="card-container" id="mode-cards-container">
+            <!-- Populated via JS -->
+        </div>
+        <button class="action-btn menu-btn w-64" onclick="showMainMenu()">Back</button>
+    </div>
+
+    <!-- MISSION SELECTION (ADVENTURE) -->
+    <div id="mission-select-menu" class="full-overlay" style="display: none;">
+        <h1 class="overlay-title text-4xl mb-4">Select Mission</h1>
+        <div class="card-container" id="mission-cards-container">
+            <!-- Populated via JS -->
+        </div>
+        <button class="action-btn menu-btn w-64" onclick="showModeSelectMenu()">Back</button>
+    </div>
+
+    <!-- MAP SELECTION MENU -->
+    <div id="map-select-menu" class="full-overlay" style="display: none;">
+        <h1 class="overlay-title text-4xl mb-4">Select Map</h1>
+        <div class="card-container" id="map-cards-container">
+            <!-- Populated via JS -->
+        </div>
+        <button class="action-btn menu-btn w-64" onclick="showModeSelectMenu()">Back</button>
+    </div>
+
+    <!-- SAVE / LOAD SLOTS MENU -->
+    <div id="slots-menu" class="full-overlay" style="display: none; z-index: 60;">
+        <div class="hud-panel menu-box w-full max-w-4xl">
+            <h1 id="slots-menu-title" class="overlay-title text-4xl mb-6">Select Slot</h1>
+            <div id="slots-container" class="w-full flex flex-col gap-4 mb-8">
+                <!-- Populated via JS -->
+            </div>
+            <button class="action-btn menu-btn w-64" onclick="closeSlotsMenu()">Back</button>
+        </div>
+    </div>
+
+    <!-- CUSTOM CONFIRM MODAL -->
+    <div id="confirm-modal" class="full-overlay" style="display: none; z-index: 100;">
+        <div class="hud-panel menu-box" style="min-width: 350px; padding: 30px;">
+            <h2 id="confirm-title" class="text-2xl text-yellow-500 font-bold mb-4">Confirm Action</h2>
+            <p id="confirm-desc" class="text-white text-lg mb-8 text-center font-serif">Are you sure?</p>
+            <div class="flex gap-4 w-full">
+                <button class="action-btn menu-btn flex-1 !mb-0 bg-green-900" onclick="executeConfirm()">Confirm</button>
+                <button class="action-btn menu-btn flex-1 !mb-0" onclick="closeConfirm()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUSTOM INPUT MODAL -->
+    <div id="input-modal" class="full-overlay" style="display: none; z-index: 110;">
+        <div class="hud-panel menu-box" style="min-width: 400px; padding: 30px;">
+            <h2 id="input-title" class="text-2xl text-yellow-500 font-bold mb-4">Enter Save Name</h2>
+            <input type="text" id="input-field" class="w-full bg-black text-yellow-400 border border-yellow-700 p-3 mb-8 font-sans text-lg outline-none focus:border-yellow-400" maxlength="30" />
+            <div class="flex gap-4 w-full">
+                <button class="action-btn menu-btn flex-1 !mb-0 bg-green-900" onclick="executeInput()">Save</button>
+                <button class="action-btn menu-btn flex-1 !mb-0" onclick="closeInputModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUSE MENU -->
+    <div id="pause-menu" class="full-overlay" style="display: none;">
+        <div class="hud-panel menu-box">
+            <h1 class="overlay-title text-5xl">PAUSED</h1>
+            <button class="action-btn menu-btn" onclick="resumeGame()">Resume</button>
+            <button class="action-btn menu-btn text-yellow-300" onclick="quickSave()">Quick Save</button>
+            <button class="action-btn menu-btn" onclick="showSlotsMenu('save', false)">Save Game...</button>
+            <button class="action-btn menu-btn" onclick="showSlotsMenu('load', false)">Load Game...</button>
+            <button class="action-btn menu-btn text-red-400" onclick="confirmRestartMatch()">Restart Match</button>
+            <button class="action-btn menu-btn text-gray-400" onclick="confirmLeaveMatch()">Leave Match</button>
+            
+            <!-- Sandbox Tools -->
+            <div id="sandbox-tools" class="w-full flex flex-col gap-2 mt-4 pt-4 border-t border-gray-600 hidden">
+                <h3 class="text-yellow-500 font-bold text-center mb-2">Sandbox Tools</h3>
+                <div class="flex gap-2">
+                    <button class="action-btn menu-btn flex-1 !mb-0 !py-2 !text-sm" onclick="sandboxSpawnEnemy('bandit')">Bandit</button>
+                    <button class="action-btn menu-btn flex-1 !mb-0 !py-2 !text-sm" onclick="sandboxSpawnEnemy('raider')">Raider</button>
+                    <button class="action-btn menu-btn flex-1 !mb-0 !py-2 !text-sm" onclick="sandboxSpawnEnemy('brute')">Brute</button>
+                    <button class="action-btn menu-btn flex-1 !mb-0 !py-2 !text-sm text-purple-400" onclick="sandboxSpawnEnemy('boss')">Boss</button>
+                </div>
+                <button class="action-btn menu-btn !mb-0 !py-2 !text-sm mt-2" onclick="sandboxAddResources()">+1000 Resources</button>
+                <button class="action-btn menu-btn !mb-0 !py-2 !text-sm text-red-400 mt-2" onclick="sandboxClearEnemies()">Clear Enemies</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HOW TO PLAY MENU -->
+    <div id="how-to-play" class="full-overlay" style="display: none;">
+        <div class="hud-panel menu-box max-w-2xl text-white font-sans text-lg">
+            <h1 class="overlay-title text-4xl mb-4">How to Play</h1>
+            <ul class="list-disc list-inside space-y-3 mb-8">
+                <li><strong class="text-yellow-400">Select:</strong> Left click a unit/building, or Drag to select multiple.</li>
+                <li><strong class="text-yellow-400">Command:</strong> Right click terrain to Move, an enemy to Attack, or a resource to Gather.</li>
+                <li><strong class="text-yellow-400">Attack-Move:</strong> Select military units, click Attack-Move, then right-click a destination to fight along the way.</li>
+                <li><strong class="text-yellow-400">Economy:</strong> Villagers gather and deposit resources to the nearest valid Drop-off (Keep, Lumber Camp, Mill, Mining Camp, Storehouse).</li>
+                <li><strong class="text-yellow-400">Build:</strong> Select a Villager to build structures. They will path exactly to the site and hammer away!</li>
+                <li><strong class="text-yellow-400">Age & Upgrades:</strong> Advance Ages at the Keep to unlock new tech. Use the Blacksmith to upgrade unit stats. Buy Persistent Upgrades in the Main Menu with Prestige!</li>
+                <li><strong class="text-yellow-400">Menu:</strong> Press <kbd class="bg-gray-700 px-2 rounded">ESC</kbd> or click Menu in the top right to Pause/Save.</li>
+            </ul>
+            <button class="action-btn menu-btn w-1/2" onclick="closeHowToPlay()">Close</button>
+        </div>
+    </div>
+
+    <!-- REWARD POPUP -->
+    <div id="reward-popup" class="full-overlay" style="display: none; z-index: 120;">
+        <div class="hud-panel menu-box text-center">
+            <h1 id="reward-title" class="overlay-title text-green-400">VICTORY</h1>
+            <p id="reward-desc" class="text-white text-2xl mb-4 font-serif">You emerged victorious.</p>
+            <div id="reward-loot" class="text-yellow-400 font-bold text-3xl mb-8 font-serif bg-black bg-opacity-50 p-4 rounded border border-yellow-600">
+                +100 Prestige
+            </div>
+            <div class="flex gap-4 w-full">
+                <button class="action-btn menu-btn flex-1" onclick="startNewGameWithMapAndMode(GameState.currentMode.id, GameState.currentMap.id, GameState.currentMission)">Play Again</button>
+                <button class="action-btn menu-btn flex-1" onclick="closeRewardPopup()">Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME UI LAYER -->
+    <div id="ui-layer" class="flex flex-col justify-between pointer-events-none" style="display: none;">
+        <!-- Boss UI -->
+        <div id="boss-ui">
+            <div id="boss-name">Bandit Warlord</div>
+            <div id="boss-hp-bg"><div id="boss-hp-fill"></div></div>
+        </div>
+
+        <div id="top-bar" class="w-full flex justify-between items-center px-6 py-2 text-yellow-500 interactive-ui relative z-20">
+            <div class="flex space-x-8 text-xl tracking-wider">
+                <div class="flex items-center" title="Wood"><span class="mr-2 text-2xl">🪵</span> <span id="res-wood" class="font-bold">300</span></div>
+                <div class="flex items-center" title="Food"><span class="mr-2 text-2xl">🌾</span> <span id="res-food" class="font-bold">150</span></div>
+                <div class="flex items-center" title="Gold"><span class="mr-2 text-2xl">🪙</span> <span id="res-gold" class="font-bold">50</span></div>
+            </div>
+            
+            <div class="flex space-x-6 text-xl tracking-wider items-center">
+                <div class="flex items-center" title="Population"><span class="mr-2 text-2xl">👥</span> <span id="res-pop" class="font-bold">0 / 0</span></div>
+                <div class="flex items-center text-gray-400 text-sm mx-4 border-l border-r border-gray-600 px-4">Age: <span id="res-age" class="text-yellow-400 ml-1 font-bold">Dark Age</span></div>
+                <button class="action-btn px-4 py-1 text-sm font-bold rounded" onclick="showPauseMenu()">MENU (ESC)</button>
+            </div>
+        </div>
+
+        <!-- Objective Panel -->
+        <div id="objective-panel">
+            <div class="obj-box">
+                <div id="obj-mode" class="text-xs text-yellow-600 font-bold tracking-widest uppercase mb-1">Survival Mode</div>
+                <div id="obj-text" class="text-lg text-white font-serif">Objective Loading...</div>
+                <div id="obj-progress" class="text-sm text-green-400 mt-1 font-bold"></div>
+            </div>
+        </div>
+
+        <div class="flex-grow pointer-events-none"></div>
+
+        <div class="w-full flex justify-between items-end p-2 pointer-events-none gap-2">
+            <div class="hud-panel p-2 w-64 h-64 flex flex-col relative interactive-ui">
+                <div class="text-yellow-600 text-xs text-center mb-1 border-b border-yellow-800 pb-1 tracking-widest font-bold">MINIMAP</div>
+                <div class="minimap-border flex-grow w-full relative overflow-hidden" id="minimap-container">
+                    <canvas id="minimap-canvas" class="w-full h-full"></canvas>
+                </div>
+            </div>
+
+            <div class="hud-panel p-4 flex-grow h-32 flex flex-col justify-center items-center text-center max-w-lg interactive-ui overflow-hidden">
+                <h2 id="ui-title" class="text-2xl text-yellow-500 font-bold mb-1 tracking-wider">Duchy of Biñan</h2>
+                <p id="ui-desc" class="text-sm text-gray-300 italic">Select a unit or building to view details.</p>
+                <div id="ui-stats" class="text-sm text-green-400 mt-2 font-sans font-bold flex flex-wrap gap-4 justify-center w-full"></div>
+            </div>
+
+            <div class="hud-panel p-2 w-64 h-64 flex flex-col interactive-ui">
+                <div class="text-yellow-600 text-xs text-center mb-1 border-b border-yellow-800 pb-1 tracking-widest font-bold">COMMANDS</div>
+                <div class="grid grid-cols-3 gap-1 h-full mt-1 overflow-y-auto" id="command-grid">
+                    <!-- Commands populated dynamically -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CINEMATIC LETTERBOX BARS -->
+    <div id="cinematic-top-bar" style="position: absolute; top: 0; left: 0; width: 100vw; height: 0vh; background: #000; z-index: 40; transition: height 0.6s ease; pointer-events: auto;"></div>
+    <div id="cinematic-bottom-bar" style="position: absolute; bottom: 0; left: 0; width: 100vw; height: 0vh; background: #000; z-index: 40; transition: height 0.6s ease; pointer-events: auto;"></div>
+
+    <!-- DIALOGUE PANEL -->
+    <div id="dialogue-panel" class="interactive-ui" style="display: none; position: absolute; bottom: 10vh; left: 50%; transform: translateX(-50%); z-index: 45; width: 90%; max-width: 800px; pointer-events: auto;">
+        <div class="hud-panel p-4 flex gap-4 items-center" style="min-height: 120px; border-radius: 4px;">
+            <img id="dialogue-portrait" src="" style="width: 80px; height: 80px; border: 2px solid #b8860b; border-radius: 6px; background: #000; flex-shrink: 0;" />
+            <div class="flex-grow text-left">
+                <div id="dialogue-speaker" class="text-yellow-500 font-bold text-lg tracking-wider mb-1 uppercase font-serif">SIR IVAN</div>
+                <div id="dialogue-text" class="text-white text-base font-serif italic" style="font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; line-height: 1.4;">"Dialogue goes here."</div>
+            </div>
+            <div class="text-yellow-600 text-xs font-bold animate-pulse flex flex-col items-center cursor-pointer select-none border-l border-yellow-800 pl-4" onclick="window.gameInstance.advanceDialogue()" style="width: 80px; flex-shrink: 0;">
+                <span>Click to</span>
+                <span>Continue</span>
+                <span class="text-lg mt-1">▶</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/portraits.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/entities.js"></script>
+    <script src="js/scenes.js"></script>
+    <script>
+        const config = { type: Phaser.AUTO, parent: 'game-container', width: window.innerWidth, height: window.innerHeight, scene: [BootScene, MainGame], pixelArt: true, backgroundColor: '#000000', disableContextMenu: true };
+        const game = new Phaser.Game(config);
+        window.addEventListener('resize', () => { game.scale.resize(window.innerWidth, window.innerHeight); });
+
+        // Dynamic embers particle generator in menus for extra polish
+        document.addEventListener('DOMContentLoaded', () => {
+            const overlays = document.querySelectorAll('.full-overlay');
+            overlays.forEach(overlay => {
+                const ec = document.createElement('div');
+                ec.className = 'ember-container';
+                for (let i = 0; i < 22; i++) {
+                    const ember = document.createElement('div');
+                    ember.className = 'ember';
+                    ember.style.left = Math.random() * 100 + 'vw';
+                    ember.style.animationDelay = Math.random() * 8 + 's';
+                    ember.style.animationDuration = (5 + Math.random() * 5) + 's';
+                    ec.appendChild(ember);
+                }
+                overlay.appendChild(ec);
+            });
+
+            // Global UI button click sound trigger
+            document.body.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON' || e.target.classList.contains('action-btn') || e.target.closest('button')) {
+                    if (typeof SoundSynth !== 'undefined' && SoundSynth.playClick) {
+                        SoundSynth.playClick();
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>

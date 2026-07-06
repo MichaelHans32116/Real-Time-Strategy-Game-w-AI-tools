@@ -727,9 +727,11 @@ function triggerGameOver(isWin, customMsg) {
             }
         }
         VoiceManager.speak("Victory! The duchy is safe!");
+        if (typeof SoundSynth !== 'undefined' && SoundSynth.playWin) SoundSynth.playWin();
         grantReward("VICTORY", customMsg || "You emerged victorious.", pGain, sGain);
     } else {
         VoiceManager.speak("Defeat! Our forces have been crushed!");
+        if (typeof SoundSynth !== 'undefined' && SoundSynth.playLose) SoundSynth.playLose();
         grantReward("DEFEAT", customMsg || "Your Keep has been reduced to rubble.", 0, 0);
     }
 }

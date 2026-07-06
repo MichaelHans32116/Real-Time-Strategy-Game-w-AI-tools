@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RTS Showcase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <div class="backdrop"></div>
+
+    <aside class="launcher">
+      <div class="launcher-copy">
+        <p class="eyebrow">RTS Showcase</p>
+        <h1>War Room</h1>
+        <p class="lede">Pick a numbered entry and enter the battle.</p>
+      </div>
+
+      <div class="game-list" role="tablist" aria-label="Game selector">
+        <button class="game-card active" type="button" data-game="0" aria-pressed="true">
+          <span class="game-index">01</span>
+          <span class="game-name">Game 1</span>
+        </button>
+        <button class="game-card" type="button" data-game="1" aria-pressed="false">
+          <span class="game-index">02</span>
+          <span class="game-name">Game 2</span>
+        </button>
+        <button class="game-card" type="button" data-game="2" aria-pressed="false">
+          <span class="game-index">03</span>
+          <span class="game-name">Game 3</span>
+        </button>
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-chip">
+          <span>Selected</span>
+          <strong id="selectedLabel">Game 1</strong>
+        </div>
+        <div class="meta-chip">
+          <span>View</span>
+          <strong>Live preview</strong>
+        </div>
+      </div>
+    </aside>
+
+    <section class="viewer">
+      <div class="viewer-topbar">
+        <div>
+          <p class="eyebrow">Preview</p>
+          <h2 id="viewerTitle">Game 1</h2>
+        </div>
+        <div class="viewer-status">
+          <span class="dot"></span>
+          <span>Anonymous entry</span>
+        </div>
+      </div>
+
+      <div class="frame-shell">
+        <iframe
+          id="gameFrame"
+          title="Game preview"
+          src="feudal_iso_rts_asset_edition/feudal_iso_rts_asset_edition/index.html"
+          allow="autoplay; fullscreen; clipboard-read; clipboard-write"
+        ></iframe>
+      </div>
+
+      <div class="viewer-footer">
+        <p class="viewer-tip">1 / 2 / 3 to switch. Enter opens the selected build.</p>
+        <div class="action-row">
+          <button id="reloadBtn" class="action-btn secondary" type="button">Reload preview</button>
+          <button id="openBtn" class="action-btn primary" type="button">Open selected</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

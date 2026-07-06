@@ -4,18 +4,54 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Feudal Iso Kingdoms | Asset Edition</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <div id="startScreen" class="overlay menu-overlay">
     <div class="menu-backdrop"></div>
-    <div class="menu-shell main-menu-shell">
-      <section class="menu-card main-menu-card">
+    <div class="menu-shell launch-shell">
+      <section class="menu-panel launch-panel">
         <p class="eyebrow">Classic RTS Launcher</p>
         <h1>Feudal Iso Kingdoms</h1>
-        <div class="menu-action-list">
+        <p class="muted launch-tagline">Old-sprite energy. Clean orders. Campaign-first pacing.</p>
+
+        <div class="menu-mode-stack">
+          <button class="mode-card active" data-menu-mode="campaign">
+            <strong>Campaign</strong>
+            <small>Story chapters</small>
+          </button>
+          <button class="mode-card" data-menu-mode="skirmish">
+            <strong>Skirmish</strong>
+            <small>Balanced sandbox</small>
+          </button>
+          <button class="mode-card" data-menu-mode="survival">
+            <strong>Survival</strong>
+            <small>Hold the keep</small>
+          </button>
+          <button class="mode-card" data-menu-mode="custom">
+            <strong>Custom</strong>
+            <small>Your rules</small>
+          </button>
+        </div>
+
+        <div class="launch-brief">
+          <p class="eyebrow">Battle Brief</p>
+          <h2 id="menuModeTitle">Choose your warpath</h2>
+          <p id="menuModeText" class="menu-mode-text">Story chapters and set-piece battles.</p>
+          <div class="menu-mode-meta launch-meta">
+            <div><span class="label">Pacing</span><strong id="menuModePacing">Story</strong></div>
+            <div><span class="label">Plan</span><strong id="menuModePlan">Chapter route</strong></div>
+            <div><span class="label">Map</span><strong id="menuModeMap">Large field</strong></div>
+          </div>
+        </div>
+
+        <div class="menu-actions launch-actions">
           <button id="newGameBtn" class="primary">New Game</button>
+          <button id="setupBtn" class="secondary">Battle Setup</button>
           <button id="loadStartBtn" class="secondary">Load Game</button>
+        </div>
+
+        <div class="menu-action-list menu-action-list-inline launch-links">
           <button id="howToPlayBtn" class="secondary">How to Play</button>
           <button id="creditsBtn" class="secondary">Credits</button>
         </div>
@@ -115,6 +151,19 @@
       <div>Score <strong id="scoreText">0</strong><span>Score</span></div>
     </section>
 
+    <section class="panel selected">
+      <h2>Selected</h2>
+      <div id="selectedText">None</div>
+      <div id="selectedStatus" class="hint">Select player units to change stance or queue orders.</div>
+      <div class="stance-row">
+        <button class="mini stance-btn active" data-stance="defensive">Defensive</button>
+        <button class="mini stance-btn" data-stance="aggressive">Aggressive</button>
+        <button class="mini stance-btn" data-stance="hold">Hold</button>
+      </div>
+      <div id="stanceHint" class="hint">Shift + right click queues orders.</div>
+      <div id="commandHint" class="hint">Right click map/resource/enemy to command selected units.</div>
+    </section>
+
     <section class="panel command-panel">
       <div class="panel-title-row">
         <h2>Command Center</h2>
@@ -153,12 +202,6 @@
     <section class="panel objectives">
       <h2>Objectives</h2>
       <div id="objectiveList"></div>
-    </section>
-
-    <section class="panel selected">
-      <h2>Selected</h2>
-      <div id="selectedText">None</div>
-      <div id="commandHint" class="hint">Right click map/resource/enemy to command selected units.</div>
     </section>
 
     <section class="panel map-panel">

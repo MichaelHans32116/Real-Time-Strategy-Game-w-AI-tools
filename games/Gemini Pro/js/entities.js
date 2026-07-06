@@ -17,7 +17,59 @@ class Entity extends Phaser.GameObjects.Sprite {
         this.hpBar = scene.add.rectangle(this.x - 15, this.y - 50, 30, 4, faction==='player'? 0x00ff00 : (faction==='enemy'?0xff0000:0xffd700)).setOrigin(0, 0);
         this.hpBarBg.visible = false; this.hpBar.visible = false;
 
+        this.torchLight = null;
+        this.scaffoldSprite = null;
+        this.enraged = false;
+        this.on('destroy', () => {
+            if (this.torchLight) { this.torchLight.destroy(); this.torchLight = null; }
+            if (this.scaffoldSprite) { this.scaffoldSprite.destroy(); this.scaffoldSprite = null; }
+        });
+
         GameState.entities.push(this);
+    }
+
+    updateTorchLight(time) {
+        if (this.isDead || GameState.gameOver || GameState.isPaused || GameState.isMenu) {
+            if (this.torchLight) { this.torchLight.destroy(); this.torchLight = null; }
+            return;
+        }
+
+        let needsLight = false;
+        if (this.faction === 'player') {
+            if (this.type === 'keep' || this.type === 'tower' || this.type === 'villager' || this.type === 'militia' || this.type === 'archer' || this.type === 'hero') {
+                needsLight = (GameState.dayNightCycle === 'night' || GameState.dayNightCycle === 'sunset' || GameState.dayNightCycle === 'sunrise');
+            }
+        }
+
+        if (needsLight) {
+            let overlayAlpha = 0;
+            if (GameState.dayNightCycle === 'night') {
+                overlayAlpha = 0.55;
+            } else if (GameState.dayNightCycle === 'sunset') {
+                overlayAlpha = ((GameState.dayNightTime - 60) / 15) * 0.55;
+            } else if (GameState.dayNightCycle === 'sunrise') {
+                overlayAlpha = 0.55 * (1 - ((GameState.dayNightTime - 115) / 15));
+            }
+
+            if (!this.torchLight && this.scene) {
+                this.torchLight = this.scene.add.image(this.x, this.y, 'light_halo');
+                this.torchLight.setBlendMode(Phaser.BlendModes.ADD);
+                this.torchLight.setOrigin(0.5, 0.5);
+                this.torchLight.setScale(this.type === 'keep' ? 3.5 : (this.type === 'tower' ? 2.5 : 1.3));
+            }
+
+            if (this.torchLight) {
+                this.torchLight.x = this.x;
+                this.torchLight.y = this.y - (this instanceof RTSBuilding ? (this.gridHeight * TILE_H / 2) : 0);
+                this.torchLight.depth = this.depth - 0.05;
+                this.torchLight.setAlpha(overlayAlpha * 1.2);
+            }
+        } else {
+            if (this.torchLight) {
+                this.torchLight.destroy();
+                this.torchLight = null;
+            }
+        }
     }
 
     takeDamage(amount) {
@@ -31,7 +83,13 @@ class Entity extends Phaser.GameObjects.Sprite {
             this.hpBar.fillColor = pct > 0.5 ? 0x00ff00 : (pct > 0.2 ? 0xffff00 : 0xff0000);
         }
 
-        if (this.type === 'boss') this.scene.updateBossUI(this);
+        if (this.type === 'boss') {
+            if (this.scene && this.scene.updateBossUI) this.scene.updateBossUI(this);
+            if (this.hp <= this.maxHp * 0.5 && !this.enraged && this.scene) {
+                this.enraged = true;
+                this.triggerBossEnrageCinematic();
+            }
+        }
 
         this.setTintFill(0xffffff);
         if (this.scene && this.scene.time) {
@@ -87,6 +145,24 @@ class Entity extends Phaser.GameObjects.Sprite {
         }
 
         if (this.type === 'keep' && this.faction === 'player') triggerGameOver(false);
+        
+        if (this.type === 'cage' && this.scene) {
+            for (let i = 0; i < 3; i++) {
+                let tx = this.cartX + (i - 1);
+                let ty = this.cartY + 1;
+                new RTSUnit(this.scene, tx, ty, 'archer', 'player');
+            }
+            showSysToast("RESCUED BOWMEN! 3 Archers joined your army.");
+            VoiceManager.speak("Rescued bowmen have joined our army.");
+        }
+
+        if (this.type === 'shrine' && this.scene) {
+            new MapItem(this.scene, this.cartX, this.cartY, 'tome');
+            new MapItem(this.scene, this.cartX + 1, this.cartY, 'potion');
+            showSysToast("SHRINE DESTROYED! Epic loot dropped.");
+            VoiceManager.speak("The shrine has been cleansed. Epic items dropped.");
+        }
+
         if (this.type === 'boss') {
             const bossUi = document.getElementById('boss-ui');
             if (bossUi) bossUi.style.display = 'none';
@@ -115,6 +191,7 @@ class Entity extends Phaser.GameObjects.Sprite {
         if (this.hpBar) this.hpBar.destroy();
         if (this.hpBarBg) this.hpBarBg.destroy();
         if (this.rallyMarker) this.rallyMarker.destroy();
+        if (this.scaffoldSprite) this.scaffoldSprite.destroy();
         
         GameState.entities = GameState.entities.filter(e => e !== this);
         if (this.scene) {
@@ -127,6 +204,48 @@ class Entity extends Phaser.GameObjects.Sprite {
         } else {
             this.destroy();
         }
+    }
+
+    triggerBossEnrageCinematic() {
+        if (!this.scene) return;
+        
+        this.scene.panCameraToTile(this.cartX, this.cartY, 1000, 1.3, () => {
+            this.scene.showDialogueSequence([
+                { speaker: "Warlord Red-Eye", portrait: "warlord", text: "Kahabag-habag na mga langgam! Hindi ko hahayaan na magapi niyo ako! Lasapin ninyo ang galit ng Warlord!" }
+            ], () => {
+                let keep = GameState.entities.find(e => e.faction === 'player' && e.type === 'keep' && !e.isDead);
+                this.scene.panCameraToTile(keep ? keep.cartX : GRID_SIZE/2, keep ? keep.cartY : GRID_SIZE/2, 1000, 1.0);
+                
+                this.setScale(1.5);
+                this.setTint(0xff5555);
+                this.attackCooldown = Math.floor(this.attackCooldown * 0.6); 
+                this.attackDmg = Math.floor(this.attackDmg * 1.5); 
+                
+                this.scene.cameras.main.shake(300, 0.01);
+                SoundSynth.playSpell();
+                
+                let blast = this.scene.add.ellipse(this.x, this.y, 40, 20, 0xff0000, 0.6);
+                blast.depth = this.depth - 0.1;
+                this.scene.tweens.add({
+                    targets: blast,
+                    width: 350,
+                    height: 175,
+                    alpha: 0,
+                    duration: 600,
+                    onComplete: () => blast.destroy()
+                });
+                
+                GameState.entities.forEach(ent => {
+                    if (ent.faction === 'player' && !ent.isDead) {
+                        let d = Phaser.Math.Distance.Between(this.cartX, this.cartY, ent.cartX, ent.cartY);
+                        if (d <= 4) {
+                            ent.takeDamage(35);
+                            this.scene.showFloatingText(ent.cartX, ent.cartY, "BLASTED!", "#ff3333");
+                        }
+                    }
+                });
+            });
+        });
     }
 
     occupiesTile(x, y) {
@@ -204,8 +323,26 @@ class RTSBuilding extends Entity {
             this.selectionRing.depth = this.depth - 0.1;
             this.hpBarBg.x = this.x; this.hpBarBg.y = this.y - this.height; this.hpBarBg.depth = this.depth + 1;
             this.hpBar.x = this.x - 15; this.hpBar.y = this.y - this.height; this.hpBar.depth = this.depth + 1;
+
+            if (!this.scaffoldSprite && this.scene) {
+                this.scaffoldSprite = this.scene.add.sprite(this.x, this.y, 'bld_scaffolding');
+                this.scaffoldSprite.setOrigin(0.5, 0.8);
+                this.scaffoldSprite.setScale(this.gridWidth);
+            }
+            if (this.scaffoldSprite) {
+                this.scaffoldSprite.depth = this.depth + 0.05;
+                let pct = this.buildProgress / this.buildMax;
+                this.scaffoldSprite.setAlpha(Math.max(0.1, 1.0 - pct));
+            }
             return;
+        } else {
+            if (this.scaffoldSprite) {
+                this.scaffoldSprite.destroy();
+                this.scaffoldSprite = null;
+            }
         }
+
+        this.updateTorchLight(time);
 
         if (this.hp < this.maxHp * 0.33 && Math.random() < 0.15 && this.scene) {
             let fx = this.x + (Math.random() - 0.5) * (this.gridWidth * TILE_W * 0.4);
@@ -347,9 +484,9 @@ class RTSUnit extends Entity {
         
         this.inventory = { amount: 0, max: 15, type: null };
         
-        let ringColor = faction==='player'?0x00ff00:(type==='boss'?0xff00ff:0xff0000);
         this.selectionRing = scene.add.ellipse(this.x, this.y, 36, 18, ringColor, 0).setStrokeStyle(type==='boss'?4:2, ringColor, 0.8);
         this.selectionRing.visible = false;
+        this.enraged = false;
     }
 
     select() { if (this.faction === 'player') { this.selectionRing.visible = true; this.setTint(0xddffdd); } }
@@ -604,6 +741,8 @@ class RTSUnit extends Entity {
         this.selectionRing.depth = this.depth - 0.1;
         this.hpBarBg.x = iso.x; this.hpBarBg.y = iso.y - 40 + bobOffset; this.hpBarBg.depth = this.depth + 1;
         this.hpBar.x = iso.x - 15; this.hpBar.y = iso.y - 40 + bobOffset; this.hpBar.depth = this.depth + 1;
+
+        this.updateTorchLight(time);
     }
 
     moveAlongPath(delta) {

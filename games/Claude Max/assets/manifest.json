@@ -1,0 +1,67 @@
+{
+  "tiles": [
+    "grass",
+    "grass_tree",
+    "dirt",
+    "ash",
+    "stone",
+    "gold",
+    "water"
+  ],
+  "units": {
+    "villager": {
+      "frameW": 26,
+      "frameH": 36,
+      "idle": 2,
+      "walk": 6
+    },
+    "spearman": {
+      "frameW": 26,
+      "frameH": 36,
+      "idle": 2,
+      "walk": 6
+    },
+    "archer": {
+      "frameW": 26,
+      "frameH": 36,
+      "idle": 2,
+      "walk": 6
+    },
+    "knight": {
+      "frameW": 26,
+      "frameH": 36,
+      "idle": 2,
+      "walk": 6
+    },
+    "marshal": {
+      "frameW": 26,
+      "frameH": 36,
+      "idle": 2,
+      "walk": 6
+    }
+  },
+  "buildings": {
+    "frameW": 76,
+    "frameH": 92,
+    "anchorY": 74,
+    "list": [
+      "keep",
+      "house",
+      "farm",
+      "barracks",
+      "lumber_camp",
+      "tower"
+    ]
+  },
+  "nodes": [
+    "tree",
+    "bush",
+    "gold",
+    "stone"
+  ],
+  "icons": [
+    "food",
+    "wood",
+    "gold"
+  ]
+}
